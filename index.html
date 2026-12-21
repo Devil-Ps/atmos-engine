@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <link rel="icon" href="data:," />
+    <title>Bains du Midi — Atmos</title>
+    <meta name="theme-color" content="#102626" />
+    <script type="module" crossorigin src="./assets/index-ExSIhue_.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-rT-fAxXB.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-Cy7JbtaY.css">
+  </head>
+  <body>
+    <canvas id="view" aria-label="泳馆三维全景，拖动环顾"></canvas>
+    <div class="shade"></div>
+    <header>
+      <div class="brand">
+        <svg
+          viewBox="0 0 44 36"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+        >
+          <path
+            d="M3 31v-9a19 19 0 0 1 38 0v9M9 31v-9a13 13 0 0 1 26 0v9M15 31v-9a7 7 0 0 1 14 0v9M21 31v-9"
+          /></svg
+        >ATMOS
+      </div>
+      <nav>
+        <button
+          id="audio"
+          class="round"
+          title="环境声"
+          aria-label="环境声"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M3 11v2m4.5-6v10M12 3v18m4.5-14v10m4.5-6v2" />
+          </svg>
+        </button>
+        <button
+          id="tune"
+          class="round"
+          title="画面设置"
+          aria-label="画面设置"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M3 7h5m5 0h8M3 17h9m5 0h4" />
+            <circle cx="10.5" cy="7" r="2.5" />
+            <circle cx="14.5" cy="17" r="2.5" />
+          </svg>
+        </button>
+        <button id="screen" class="round" title="全屏" aria-label="全屏">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+          </svg>
+        </button>
+      </nav>
+    </header>
+    <aside hidden>
+      <div class="panelTitle">
+        画面设置 <button id="close" aria-label="关闭设置">×</button>
+      </div>
+      <label
+        >画质<select id="quality">
+          <option value="auto">自适应</option>
+          <option value="eco">节能</option>
+          <option value="high">高清</option>
+        </select></label
+      >
+      <label
+        >曝光<input
+          id="ev"
+          type="range"
+          min=".45"
+          max="1.9"
+          step=".01"
+          value="1.02"
+      /></label>
+      <label>漫反射补光<input id="gi" type="checkbox" checked /></label>
+      <label>表面磨损<input id="weather" type="checkbox" checked /></label>
+      <label>接触阴影<input id="occlusion" type="checkbox" checked /></label>
+      <label
+        ><span id="aa-label">边缘抗锯齿</span
+        ><input id="aa" type="checkbox" checked
+      /></label>
+      <label>体积光<input id="air" type="checkbox" checked /></label>
+      <label>水面反射<input id="reflections" type="checkbox" checked /></label>
+      <label>水波与浮尘<input id="motion" type="checkbox" checked /></label>
+      <output id="stats">正在采样…</output>
+    </aside>
+    <footer>
+      <section>
+        <div class="kicker"><i></i>空间习作 &nbsp; 01 <b>／</b> 南岸泳馆</div>
+        <h1 lang="fr">Bains <em>du</em> Midi</h1>
+        <div class="views">
+          <button class="round" id="prev" aria-label="上个视角">
+            <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+          </button>
+          <button class="round" id="next" aria-label="下个视角">
+            <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+          </button>
+          <span id="counter">01</span><span class="track"><span></span></span
+          ><span id="count"></span>
+          <span id="caption" aria-live="polite">池畔</span>
+        </div>
+      </section>
+      <div id="hint">拖动环顾</div>
+      <button id="walk">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.75" />
+          <path d="m16.5 7.5-2.6 6.4-6.4 2.6 2.6-6.4Z" /></svg
+        ><span>自由漫游</span>
+      </button>
+    </footer>
+    <div id="joystick" hidden aria-label="滑动控制行走"><div></div></div>
+    <div id="loading" role="status">
+      <div>ATMOS</div>
+      <span>正在载入泳馆…</span>
+    </div>
+  </body>
+</html>
