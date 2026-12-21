@@ -1,3 +1,5 @@
+import { finishes } from "../engine/materials";
+import type { Space } from "../engine/renderer";
 import { glassPanel } from "./glass";
 import * as T from "three";
 import { Batch, type Point } from "../engine/batch";
@@ -10,18 +12,20 @@ const ivory = "#e6d8ba",
   rust = "#9a4727",
   black = "#121e21",
   red = "#ea5623";
-const plaster = 1,
-  tile = 2,
-  deck = 3,
-  metal = 4,
-  glass = 5,
-  lamp = 6,
-  print = 7,
-  wood = 8,
-  skylight = 9,
-  gilt = 10,
-  grate = 11,
-  ring = 12;
+const {
+  plaster,
+  tile,
+  deck,
+  metal,
+  glass,
+  lamp,
+  print,
+  wood,
+  skylight,
+  gilt,
+  grate,
+  ring,
+} = finishes;
 const PI = Math.PI;
 export function hall() {
   const b = new Batch(),
@@ -354,7 +358,7 @@ export function hall() {
   return b.finish();
 }
 
-export function midi() {
+export function midi(): Space {
   const label = document.createElement("canvas");
   label.width = 1536;
   label.height = 288;
@@ -366,20 +370,24 @@ export function midi() {
   for (const y of [39, 226]) c.fillRect(135, y, 1266, 5);
   return {
     geometry: hall(),
-    maps: {
+    materials: {
+      sign: new T.CanvasTexture(label),
       age: import.meta.env.BASE_URL + "materials/age.webp",
       relief: import.meta.env.BASE_URL + "materials/relief.webp",
+    },
+    lighting: {
+      room: [18, 9, 36],
       visibility: import.meta.env.BASE_URL + "midi.visibility",
+      glass: glassPanel(),
+      windows: [6, 4.6, 2.1, 6.08],
+      irradiance: {
+        url: import.meta.env.BASE_URL + "midi.rgb",
+        size: [19, 10, 37] as Point,
+        extent: [18.43, 9.445, 36.445] as Point,
+      },
+      sun: [-1, 0.49, 0.55] as Point,
     },
-    map: new T.CanvasTexture(label),
-    glass: glassPanel(),
-    field: {
-      url: import.meta.env.BASE_URL + "midi.rgb",
-      size: [19, 10, 37] as Point,
-      extent: [18.43, 9.445, 36.445] as Point,
-    },
-    sun: [-1, 0.49, 0.55] as Point,
-    pool: { width: 11.2, length: 28, level: -0.19 },
+    pool: { depth: 1.46, width: 11.2, length: 28, level: -0.19 },
   };
 }
 
@@ -388,6 +396,13 @@ export const views: import("../engine/navigation").View[] = [
   { name: "拱窗", eye: [6.83, 1.64, 9.8], target: [-6.8, 3.4, 0.1] },
   { name: "浅水端", eye: [1.35, 1.42, -15.8], target: [-1, 1.96, 3] },
   { name: "长廊", eye: [-6.88, 1.62, -11.2], target: [-4.2, 1.85, 1] },
+  {
+    name: "鸟瞰",
+    eye: [5.08, 7.22, 7.15],
+    target: [-1.65, 0, -2.5],
+    walkFrom: 0,
+  },
+  { name: "水线", eye: [-1.06, 1.12, 14.53], target: [-0.58, -0.46, 11.7] },
   { name: "窗下", eye: [-6.53, 1.24, 13.77], target: [-8.78, 1.5, 10.88] },
 ];
 export function walkable(p: T.Vector3) {

@@ -29,11 +29,23 @@ export function sunDepth(
   mesh: T.Mesh,
   dir: T.Vector3,
   side: number,
+  bounds: T.Vector3,
 ) {
-  const sun = new T.OrthographicCamera(-22, 22, 22, -22, 1, 68);
-  sun.position.copy(dir).normalize().multiplyScalar(32);
-  sun.position.y += 4;
-  sun.lookAt(0, 4, 0);
+  const radius = Math.ceil(0.53 * bounds.length());
+  const sun = new T.OrthographicCamera(
+    -radius,
+    radius,
+    radius,
+    -radius,
+    0.1,
+    3 * radius,
+  );
+  sun.position
+    .copy(dir)
+    .normalize()
+    .multiplyScalar(1.5 * radius);
+  sun.position.y += bounds.y * 0.5;
+  sun.lookAt(0, bounds.y * 0.5, 0);
   sun.updateMatrixWorld();
   const target = new T.WebGLRenderTarget(side, side, {
     depthTexture: new T.DepthTexture(side, side),

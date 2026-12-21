@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Meridian · 日晷展廊</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #161811;
+        color: #fff8e7;
+        font: 14px system-ui;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100dvh;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      header,
+      footer {
+        position: fixed;
+        left: 0;
+        right: 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: clamp(22px, 5vw, 66px);
+        pointer-events: none;
+      }
+      header {
+        top: 0;
+        letter-spacing: 3px;
+        font-size: 11px;
+        background: linear-gradient(#101007a1, transparent);
+      }
+      footer {
+        bottom: 0;
+        align-items: flex-end;
+        padding-top: 18vh;
+        background: linear-gradient(transparent, #100f08ce);
+      }
+      h1 {
+        font:
+          italic clamp(36px, 7.5vw, 108px)/1.06 Georgia,
+          serif;
+        margin: 8px 0 0;
+      }
+      small {
+        letter-spacing: 3px;
+      }
+      button {
+        padding: 0 18px;
+        min-height: 46px;
+        background: #fffaed;
+        color: #27251d;
+        border: none;
+        border-radius: 28px;
+        pointer-events: auto;
+        cursor: pointer;
+      }
+      @media (max-width: 410px) {
+        button {
+          padding: 0 10px;
+          font-size: 12px;
+        }
+        small {
+          letter-spacing: 1px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas aria-label="日晷展廊，拖动环顾"></canvas>
+    <header><strong>ATMOS</strong><span id="count">01 / 02</span></header>
+    <footer>
+      <div>
+        <small>日晷展廊 · 黄铜</small>
+        <h1>Meridian</h1>
+      </div>
+      <button disabled>加载中…</button>
+    </footer>
+    <script type="module" src="./gallery.js"></script>
+  </body>
+</html>

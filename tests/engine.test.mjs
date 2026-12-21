@@ -36,6 +36,56 @@ test("reflection skips offscreen water and clips across the near plane", async (
   }
 });
 
+test("TAA restores the projection, bounds work, and resets on cuts", async () => {
+  const server = await createServer({
+    configFile: false,
+    server: { middlewareMode: true, hmr: false, watch: null },
+  });
+  try {
+    const { TemporalHistory, temporalSamples } = await server.ssrLoadModule(
+      "/src/engine/antialias.ts",
+    );
+    const taa = new TemporalHistory();
+    const camera = new PerspectiveCamera(64, 1, 0.05, 90);
+    const original = camera.projectionMatrix.clone();
+    for (const [mobile, high, n] of [
+      [true, false, 3],
+      [false, false, 5],
+      [false, true, 9],
+    ]) {
+      assert.equal(temporalSamples(mobile, high), n);
+      taa.reset(true);
+      let sumX = 0,
+        sumY = 0;
+      for (let j = 0; j < n; j++) {
+        taa.begin(camera, 320, 480, n, false);
+        const u = taa.uniforms;
+        assert.notEqual(taa.target.texture, u.historyMap.value);
+        assert.equal(u.historyWeight.value, j / (j + 1));
+        sumX += u.jitter.value.x;
+        sumY += u.jitter.value.y;
+        taa.finish(camera);
+        assert.ok(camera.projectionMatrix.equals(original));
+        assert.equal(taa.pending, j < n - 1);
+      }
+      assert.equal(sumX, 0);
+      assert.equal(sumY, 0);
+      camera.rotateY(0.035);
+      taa.begin(camera, 320, 480, n, true);
+      assert.equal(taa.uniforms.reproject.value, 1);
+      assert.ok(taa.uniforms.historyWeight.value > 0);
+      taa.finish(camera);
+      taa.reset();
+      taa.begin(camera, 320, 480, n, true);
+      assert.equal(taa.uniforms.historyWeight.value, 0);
+      taa.finish(camera);
+    }
+    taa.dispose();
+  } finally {
+    await server.close();
+  }
+});
+
 test("baked volume contains spatially varying indirect illumination", () => {
   const bytes = readFileSync("public/midi.rgb");
   assert.equal(bytes.length, 19 * 10 * 37 * 4);
@@ -57,7 +107,7 @@ test("visibility covers the hall and packed materials fit the download budget", 
 });
 test(
   "browser renders the room, view controls, settings and touch walk mode",
-  { timeout: 240000 },
+  { timeout: 360000 },
   async (t) => {
     const server = await preview({
       preview: { host: "127.0.0.1", port: 4175, strictPort: true },
@@ -88,6 +138,7 @@ test(
       window.passWidths = [];
       window.clips = [];
       window.edgePasses = 0;
+      window.floatPeak = 0;
       const proto = WebGL2RenderingContext.prototype;
       const draw = proto.drawElements;
       proto.drawElements = function (...args) {
@@ -103,12 +154,49 @@ test(
           if (w === this.canvas.width && h === this.canvas.height)
             window.edgePasses++;
         }
-        return draw.apply(this, args);
+        const result = draw.apply(this, args);
+        if (
+          args[1] > 10000 &&
+          window.floatPeak === 0 &&
+          this.getParameter(this.VIEWPORT)[2] === this.canvas.width &&
+          this.getParameter(this.FRAMEBUFFER_BINDING) &&
+          this.getFramebufferAttachmentParameter(
+            this.FRAMEBUFFER,
+            this.COLOR_ATTACHMENT0,
+            this.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE,
+          ) === this.FLOAT
+        ) {
+          const data = new Float32Array(
+            this.canvas.width * this.canvas.height * 4,
+          );
+          this.readPixels(
+            0,
+            0,
+            this.canvas.width,
+            this.canvas.height,
+            this.RGBA,
+            this.FLOAT,
+            data,
+          );
+          for (let i = 0; i < data.length; i += 4)
+            window.floatPeak = Math.max(window.floatPeak, data[i]);
+        }
+        return result;
       };
     });
     await page.goto("http://127.0.0.1:4175");
     await page.locator("#loading").waitFor({ state: "hidden" });
+    const settled = async () => {
+      await page.evaluate(
+        () =>
+          new Promise((r) =>
+            requestAnimationFrame(() => requestAnimationFrame(r)),
+          ),
+      );
+      await page.waitForSelector('canvas[data-state="ready"]');
+    };
     const capture = async (name) => {
+      await settled();
       const bytes = await page.screenshot({
         type: "jpeg",
         quality: 93,
@@ -123,13 +211,37 @@ test(
         window.clips.some(({ h, sh }) => sh > 0 && sh < h),
       ),
     );
-    assert.equal(await page.textContent("#count"), "05");
+    assert.equal(await page.textContent("#count"), "07");
     await page.tap("#prev");
     await page.waitForFunction(
-      () => document.querySelector("#counter").textContent === "05",
+      () => document.querySelector("#counter").textContent === "07",
     );
     await capture("detail");
-    await page.tap("#next");
+    await page.tap("#prev");
+    const water = await capture("water");
+    await page.evaluate(() => document.querySelector("#refraction").click());
+    await settled();
+    const straight = await page.screenshot({ type: "jpeg", quality: 93 });
+    assert.ok(!water.equals(straight));
+    await page.evaluate(() => {
+      document.querySelector("#refraction").click();
+      document.querySelector("#prev").click();
+    });
+    assert.equal(await page.textContent("#caption"), "鸟瞰");
+    await capture("aerial");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(
+      () => document.querySelector("canvas").width === 390,
+    );
+    await capture("aerial-mobile");
+    await page.tap("#walk");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.textContent("#counter"), "05");
+    await page.evaluate(() => {
+      document.querySelector("#next").click();
+      document.querySelector("#next").click();
+      document.querySelector("#next").click();
+    });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(
       () => document.querySelector("canvas").width === 390,
@@ -145,7 +257,7 @@ test(
     await page.mouse.move(232, 451);
     await page.mouse.up();
     await page.waitForFunction(
-      () => window.passWidths.includes(308) && window.passWidths.at(-1) === 390,
+      () => window.passWidths.includes(285) && window.passWidths.at(-1) === 390,
     );
     assert.ok(
       await page.evaluate(() =>
@@ -155,6 +267,8 @@ test(
         ),
       ),
     );
+    await settled();
+    assert.match(await page.textContent("#hdr"), /8 位/);
     await page.tap("#tune");
     await page.uncheck("#aa");
     await page.evaluate(
@@ -219,6 +333,17 @@ test(
     );
     assert.ok(buttons[1].right < buttons[2].left);
     await capture("compact");
+    await page.tap("#tune");
+    await page.selectOption("#quality", "high");
+    await settled();
+    assert.match(await page.textContent("#hdr"), /16 位/);
+    assert.ok(
+      await page.evaluate(() => window.floatPeak > 1),
+      "HDR stores radiance above diffuse white",
+    );
+    await page.selectOption("#quality", "auto");
+    await settled();
+    assert.match(await page.textContent("#hdr"), /8 位/);
 
     assert.deepEqual(errors, []);
   },

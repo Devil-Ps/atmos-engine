@@ -1,6 +1,11 @@
 import { PerspectiveCamera, Vector3, Euler, MathUtils } from "three";
 import type { Point } from "./batch";
-export type View = { name: string; eye: Point; target: Point };
+export type View = {
+  name: string;
+  eye: Point;
+  target: Point;
+  walkFrom?: number;
+};
 export function navigation(
   camera: PerspectiveCamera,
   canvas: HTMLCanvasElement,
@@ -26,7 +31,8 @@ export function navigation(
   };
   function show(i: number) {
     index = (i + views.length) % views.length;
-    const { eye, target } = views[index];
+    const { eye, target } =
+      views[walk ? (views[index].walkFrom ?? index) : index];
     camera.position.set(...eye);
     camera.lookAt(...target);
     const angles = new Euler().setFromQuaternion(camera.quaternion, "YXZ");
@@ -114,7 +120,7 @@ export function navigation(
     setWalk(on: boolean) {
       stop();
       walk = on;
-      if (!on) show(index);
+      if (!on || views[index].walkFrom !== undefined) show(index);
     },
     stick(x: number, y: number) {
       stickX = x;

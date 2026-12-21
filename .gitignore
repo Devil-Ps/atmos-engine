@@ -4,3 +4,4 @@ tools/bake
 test-results/
 .env*
 tools/contact
+web3d-kit/

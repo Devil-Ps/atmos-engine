@@ -1,4 +1,4 @@
-# Atmos Engine v0.3 · 南岸泳馆
+# Atmos Engine v0.4 · 南岸泳馆
 
 用 TypeScript、Three.js、WebGL 2 和自写 GLSL 构建的建筑漫游原型。首个空间 **Bains du Midi** 为原创程序化建筑。模型、材质噪声、光照和环境音均在本项目生成，纹理细节来自四组 CC0 材质，运行时无需第三方资源服务器。
 
@@ -10,11 +10,23 @@
 
 推送到 `main` 会触发 [GitHub Actions](https://github.com/Devil-Ps/atmos-engine/actions/workflows/pages.yml)。工作流用 Node 24 构建，成功后将 `dist` 同步到 `gh-pages` 分支，等待 GitHub Pages 发布并核对线上版本。仓库的 Pages 来源应保留为 `gh-pages` 根目录。请在 `main` 修改源码，发布分支由工作流管理。[线上版本](https://devil-ps.github.io/atmos-engine/revision.txt) 记录对应的源码提交。
 
-拖动画面环顾，左右箭头切换五个机位。点「自由漫游」后用 WASD 或左下摇杆沿池边行走。点「返回取景」或按 Esc 回到机位。右上角可开环境声、设置画质和切换全屏。浏览器不支持全屏时会隐藏按钮。
+拖动画面环顾，左右箭头切换七个机位。点「自由漫游」后用 WASD 或左下摇杆沿池边行走。点「返回取景」或按 Esc 回到机位。右上角可开环境声、设置画质和切换全屏。浏览器不支持全屏时会隐藏按钮。
 
 在设置里固定同一个机位，逐个切换「漫反射补光」「体积光」「水面反射」。观察窗边瓷砖的颜色、远端光束和屋架倒影。关掉「水波与浮尘」可以按需重绘，系统开启减少动态效果时默认关闭水波。
 
 [手机竖屏](docs/mobile.jpg) · [拱窗机位](docs/windows.jpg) · [参考站观察和原理](docs/rendering.md)
+
+## v0.4 更新
+
+- [鸟瞰](https://devil-ps.github.io/atmos-engine/?view=5) 与 [水线](https://devil-ps.github.io/atmos-engine/?view=6) 可直接打开。第五机位从 7.22 米高处俯视，保留平视的画质设置。[移动端鸟瞰](docs/aerial-mobile.jpg) · [后续室外鸟瞰计划](docs/aerial.md)
+
+- 新增第六机位「水线」。从首页点两次左箭头，打开设置切换「水体折射」，观察泳道线、池壁与窗影。可以单独关闭反射和动画。
+- 建筑采用有限帧 TAA，静止时自动完成 3、5 或 9 次采样。手机自适应档拖动时不保留历史，节能档停用 TAA。
+- 直射光、体积光、泛光、反射与水下照明在线性空间合成，使用半浮点或紧凑编码保存亮部。最终映射到普通 SDR 画面。设置面板标示当前 HDR 缓冲类型。
+- 独立模块和 [Web3D Kit](docs/kit.md) 可用于新页面。[日晷展廊](https://devil-ps.github.io/atmos-engine/gallery/) 示例复用了引擎和材质，独立创建了几何、机位、照明与界面。
+- [性能对照](docs/performance.md) · [渲染路径和限制](docs/rendering.md)
+
+![水线](docs/water.jpg)
 
 ## v0.3 更新
 
@@ -59,10 +71,16 @@ npm test
 
 ## 下一个项目怎么复用
 
+运行 `npm run build:kit` 后复制 `web3d-kit` 目录，在自己的网页里导入 `atmos.js` 即可。独立包包含引擎、Three.js、两张贴图和双机位示例。静态托管时保留相对目录结构。详见[使用说明和最小代码](docs/kit.md)。
+
+![独立包示例](docs/gallery.jpg)
+
+使用 TypeScript 项目时可以从 `src/engine/index.ts` 导入类型和函数。
+
 1. 在 src/scene 下新建一个空间，参考 hall.ts 导出几何体、机位和通行区域。把场景调用接入 src/main.ts。
 2. 用 Batch 合并静态几何。材质编号 0 为基础色，1 灰泥，2 墙砖，3 地砖，4 金属，5 窗玻璃，6 灯罩，7 文字，8 木纹，9 彩色天窗，10 黄铜，11 格栅，12 救生圈。几何体顶点需包含 position、normal、uv 和 surface 属性。
-3. 在 Space 中提供 glass 纹理和 maps 中的 age、relief、visibility 文件地址，可参考 src/scene/glass.ts。通过 createRenderer(canvas, space) 创建渲染器。每帧调用 render(dt, changed, interactive)，dt 以秒计。相机或参数变化时将 changed 设为 true，连续移动时将 interactive 设为 true。静态模式还要检查 needsRedraw。卸载时调用 dispose，并移除页面输入监听。
+3. 在 Space 里提供 geometry、materials、lighting 和可选的 pool。v0.3 的 maps.age/relief 与 map 分别迁到 materials.age/relief 与 materials.sign。glass、sun、field、maps.visibility 分别迁到 lighting.glass、sun、irradiance、visibility。新增 lighting.room 与 pool.depth。通过 createRenderer(canvas, space) 创建渲染器。每帧调用 render(dt, changed, interactive)，dt 以秒计。相机或参数变化时将 changed 设为 true，连续移动时将 interactive 设为 true。静态模式还要检查 needsRedraw。卸载时调用 dispose，并移除页面输入监听。
 4. 改动建筑尺寸、开窗或主光后同步修改 tools/bake.cpp 及光照场映射，重跑烘焙。若只调整了小件的位置，单独运行 npm run contact 更新遮蔽场。当前着色器对泳池形状、部分材质和房间尺寸仍有假设，详见原理文档。
 5. 以 npm run build 和 npm test 为最低回归检查。更换场景后同步更新视图断言。仓库内的 .agents/skills/atmos-web3d/SKILL.md 提供复用流程。
 
-尚未做通用场景编辑器、任意模型 GI 烘焙器或 npm 发布。后续优先进行 iOS 真机测试和第二个空间的参数化验证。
+尚未做通用场景编辑器、任意模型 GI 烘焙器或 npm 发布。尚无 iOS 真机数据。

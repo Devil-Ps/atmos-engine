@@ -1,36 +1,36 @@
 import { poolScissor } from "./reflection";
-import { resolveArchitecture } from "./antialias";
+import {
+  resolveArchitecture,
+  TemporalHistory,
+  temporalSamples,
+} from "./antialias";
 import { FrameWindow } from "./performance";
 import { sunlightDust } from "./dust";
 import * as T from "three";
-import { vertex, surface, water, atmosphere, copyScreen } from "./shaders";
-import {
-  grain,
-  probes,
-  sunDepth,
-  rippleAtlas,
-  packedTexture,
-  visibility,
-} from "./textures";
+import { water, poolLight } from "./water";
+import { vertex, surface, atmosphere, copyScreen } from "./shaders";
+import { rippleAtlas } from "./textures";
+import { createLighting, type LightingConfig } from "./lighting";
+import { createMaterials, type MaterialConfig } from "./materials";
 import type { Point } from "./batch";
 export interface Space {
   geometry: T.BufferGeometry;
-  map: T.Texture;
-  maps: { age: string; relief: string; visibility: string };
-  glass: T.Texture;
-  field: { url: string; size: Point; extent: Point };
-  sun: Point;
-  pool: { width: number; length: number; level: number };
+  materials: MaterialConfig;
+  lighting: LightingConfig;
+  pool?: {
+    width: number;
+    length: number;
+    level: number;
+    depth: number;
+    ior?: number;
+    absorption?: Point;
+    lanePitch?: number;
+  };
 }
 export type Quality = "auto" | "eco" | "high";
 export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   const small = matchMedia("(pointer: coarse)").matches || innerWidth < 700;
-  const [field, relief, age, contact] = await Promise.all([
-    probes(space.field.url, space.field.size),
-    packedTexture(space.maps.relief),
-    packedTexture(space.maps.age),
-    visibility(space.maps.visibility),
-  ]);
+  const basin = space.pool ?? { width: 0, length: 0, level: -100, depth: 1 };
   const renderer = new T.WebGLRenderer({
     canvas,
     powerPreference: "high-performance",
@@ -42,19 +42,24 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     mirrorCam = camera.clone();
   const scene = new T.Scene();
   scene.background = new T.Color(0xadcace);
-  const light = new T.Vector3(...space.sun).normalize();
   const room = new T.Mesh(space.geometry, new T.ShaderMaterial());
-  const size = small ? 1536 : 3072;
-  const shadow = sunDepth(renderer, room, light, size);
-  const boundReflection = poolScissor(space.pool);
+  const [lighting, materials] = await Promise.all([
+    createLighting(renderer, room, space.lighting, small ? 1536 : 3072),
+    createMaterials(space.materials),
+  ]);
+  const temporal = new TemporalHistory();
+  const floatColor =
+    renderer.extensions.has("EXT_color_buffer_float") ||
+    renderer.extensions.has("EXT_color_buffer_half_float");
+  const packedLight = { value: 1 };
+  const boundReflection = poolScissor(basin);
   const mirror = new T.WebGLRenderTarget(1, 1);
   // Cache the dry architecture with depth so railings still occlude water.
   const frozen = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1),
-    samples: small ? 0 : 2,
   });
   const scatter = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  const resolved = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+
   const screen = new T.Scene();
   const viewScale = { value: new T.Vector2(1, 1) };
   const copy = new T.Mesh(
@@ -62,6 +67,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     new T.ShaderMaterial({
       uniforms: {
         viewScale,
+        packedLight,
+        ev: lighting.uniforms.ev,
         image: { value: frozen.texture },
         scatterMap: { value: scatter.texture },
       },
@@ -75,23 +82,39 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   copy.frustumCulled = false;
   copy.renderOrder = -1;
   screen.add(copy);
+  const sunOnPool = new T.WebGLRenderTarget(
+    small ? 256 : 512,
+    small ? 640 : 1280,
+    {
+      depthBuffer: false,
+      generateMipmaps: true,
+      minFilter: T.LinearMipmapLinearFilter,
+    },
+  );
+  const ior = basin.ior ?? 1.333;
+  if (!(ior > 1 && basin.depth > 0))
+    throw Error("Invalid water depth or refractive index");
+  const sun = lighting.uniforms.light.value;
+  const down = Math.sqrt(ior * ior - 1 + sun.y * sun.y);
   const u = {
+    sunSlope: { value: new T.Vector2(sun.x / down, sun.z / down) },
+    sunOnPool: { value: sunOnPool.texture },
     viewScale,
     mirrorScale: { value: new T.Vector2(1, 1) },
-    ageMap: { value: age },
-    reliefMap: { value: relief },
-    openSky: { value: contact },
-    weather: { value: 1 },
-    occlusion: { value: 1 },
+    ...lighting.uniforms,
+    ...materials.uniforms,
+    packedLight,
     fine: { value: 1 },
     aa: { value: 1 },
-    panel: { value: space.glass },
+    refraction: { value: 1 },
+    waterDepth: { value: basin.depth },
+    ior: { value: ior },
+    lanePitch: { value: basin.lanePitch ?? 2.8 },
+    absorption: {
+      value: new T.Vector3(...(basin.absorption ?? [0.44, 0.132, 0.075])),
+    },
     basin: {
-      value: new T.Vector3(
-        space.pool.width * 0.5,
-        space.pool.length * 0.5,
-        space.pool.level,
-      ),
+      value: new T.Vector3(basin.width * 0.5, basin.length * 0.5, basin.level),
     },
     slopes: { value: rippleAtlas() },
     samples: { value: 24 },
@@ -99,29 +122,22 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     roomColor: { value: frozen.texture },
     scatterMap: { value: scatter.texture },
     backdropDepth: { value: frozen.depthTexture },
-    grain: { value: grain() },
-    signMap: { value: space.map },
-    depthMap: { value: shadow.target.depthTexture },
-    sunMatrix: { value: shadow.matrix },
-    probes: { value: field },
-    light: { value: light },
-    extent: { value: new T.Vector3(...space.field.extent) },
     clipWater: { value: -100 },
     time: { value: 0 },
-    gi: { value: 1 },
-    air: { value: 0.45 },
-    ev: { value: 1.02 },
     reflections: { value: 1 },
-    softness: { value: 0.48 / size },
     resolution: { value: new T.Vector2() },
     mirror: { value: mirror.texture },
   };
-  // A single edge resolve when the view settles, not every water frame.
+  // Two display-space histories. Alpha stores log depth for disocclusion.
   const edge = new T.Mesh(
     copy.geometry,
     new T.ShaderMaterial({
       uniforms: {
         image: { value: frozen.texture },
+        ...temporal.uniforms,
+        packedLight,
+        ev: u.ev,
+        backdropDepth: u.backdropDepth,
         resolution: u.resolution,
         scatterMap: u.scatterMap,
       },
@@ -133,10 +149,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   );
   edge.frustumCulled = false;
   const cached = new T.ShaderMaterial({
-    uniforms: { image: { value: resolved.texture } },
+    uniforms: { image: { value: temporal.target.texture } },
     vertexShader: copy.material.vertexShader,
     fragmentShader:
-      "varying vec2 st;uniform sampler2D image;void main(){gl_FragColor=texture2D(image,st);}",
+      "varying vec2 st;uniform sampler2D image;void main(){gl_FragColor=vec4(texture2D(image,st).rgb,1.);}",
     depthTest: false,
     depthWrite: false,
   });
@@ -161,7 +177,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   });
   scene.add(room);
   const pool = new T.Mesh(
-    new T.PlaneGeometry(space.pool.width, space.pool.length),
+    new T.PlaneGeometry(basin.width, basin.length),
     new T.ShaderMaterial({
       uniforms: u,
       vertexShader: vertex,
@@ -169,10 +185,28 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     }),
   );
   pool.rotation.x = -Math.PI / 2;
-  pool.position.y = space.pool.level;
-  screen.add(pool);
+  pool.position.y = basin.level;
+  if (space.pool) screen.add(pool);
   const dust = sunlightDust(u, small);
   screen.add(dust);
+  const illumination = new T.Mesh(
+    copy.geometry,
+    new T.ShaderMaterial({
+      uniforms: u,
+      vertexShader: copy.material.vertexShader,
+      fragmentShader: poolLight,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  illumination.frustumCulled = false;
+  function bakePool() {
+    if (!space.pool) return;
+    renderer.setRenderTarget(sunOnPool);
+    renderer.render(illumination, camera);
+    renderer.setRenderTarget(null);
+  }
+  bakePool();
   const stats = new FrameWindow();
   let requestedScale = 1;
   let quality: Quality = "auto",
@@ -181,6 +215,22 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     paused = false;
   let settling = false;
   function resize() {
+    temporal.reset();
+    const useFloat =
+      floatColor && quality !== "eco" && (!small || quality === "high");
+    const lightWater = quality === "eco" || (small && quality !== "high");
+    if (lightWater !== !!pool.material.defines.LIGHT_WATER) {
+      pool.material.defines.LIGHT_WATER = lightWater;
+      pool.material.needsUpdate = true;
+    }
+    packedLight.value = useFloat ? 0 : 1;
+    for (const target of [mirror, frozen]) {
+      const type = useFloat ? T.HalfFloatType : T.UnsignedByteType;
+      if (target.texture.type !== type) {
+        target.dispose();
+        target.texture.type = type;
+      }
+    }
     const w = Math.max(1, canvas.clientWidth),
       h = Math.max(1, canvas.clientHeight);
     camera.aspect = w / h;
@@ -234,10 +284,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     paused = true;
   }
   function restore() {
-    const fresh = sunDepth(renderer, room, light, size);
-    shadow.target.dispose();
-    shadow.target = fresh.target;
-    u.depthMap.value = fresh.target.depthTexture;
+    lighting.restore();
+    bakePool();
+    temporal.reset();
     frame = 0;
     paused = false;
   }
@@ -256,9 +305,11 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     u.time.value += Math.min(dt, 0.08);
     renderer.info.reset();
     const redraw = moving || frame === 0 || settling;
+    if (moving && !interactive) temporal.reset();
+    const refine = !redraw && temporal.pending;
     if (redraw) {
       settling = small && interactive && quality !== "high";
-      const ratio = settling ? (quality === "eco" ? 0.66 : 0.79) : 1;
+      const ratio = settling ? (quality === "eco" ? 0.66 : 0.73) : 1;
       for (const target of [frozen, mirror]) {
         const w = Math.max(1, Math.round(target.width * ratio));
         const h = Math.max(1, Math.round(target.height * ratio));
@@ -276,7 +327,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       );
     }
     u.fine.value = settling || quality === "eco" ? 0 : 1;
-    if (redraw) pool.visible = boundReflection(camera, mirror);
+    if (redraw) pool.visible = !!space.pool && boundReflection(camera, mirror);
     if (pool.visible && u.reflections.value && redraw) {
       mirrorCam.copy(camera);
       mirrorCam.position.y = pool.position.y * 2 - camera.position.y;
@@ -289,20 +340,32 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       renderer.setRenderTarget(null);
       u.clipWater.value = -100;
     }
-    if (redraw) {
+    if (redraw || refine) {
+      const filter = u.aa.value > 0 && !settling && quality !== "eco";
+      if (filter)
+        temporal.begin(
+          camera,
+          canvas.width,
+          canvas.height,
+          temporalSamples(small, quality === "high"),
+          interactive,
+        );
+      else temporal.reset(u.aa.value === 0);
       renderer.setRenderTarget(frozen);
       renderer.render(scene, camera);
-      u.inverseVP.value.multiplyMatrices(
-        camera.matrixWorld,
-        camera.projectionMatrixInverse,
-      );
-      renderer.setRenderTarget(scatter);
-      renderer.render(veil, camera);
-      const filter = u.aa.value > 0 && !settling && quality !== "eco";
+      if (redraw) {
+        u.inverseVP.value.multiplyMatrices(
+          camera.matrixWorld,
+          camera.projectionMatrixInverse,
+        );
+        renderer.setRenderTarget(scatter);
+        renderer.render(veil, camera);
+      }
       if (filter) {
-        resolved.setSize(canvas.width, canvas.height);
-        renderer.setRenderTarget(resolved);
+        renderer.setRenderTarget(temporal.target);
         renderer.render(edge, camera);
+        cached.uniforms.image.value = temporal.target.texture;
+        temporal.finish(camera);
       }
       copy.material = filter ? cached : direct;
       renderer.setRenderTarget(null);
@@ -333,8 +396,11 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     camera,
     u,
     render,
+    get hdrFormat() {
+      return packedLight.value ? "HDR · 8 位压缩" : "HDR · 16 位浮点";
+    },
     get needsRedraw() {
-      return frame === 0 || settling;
+      return frame === 0 || settling || temporal.pending;
     },
     resetStats() {
       stats.reset();
@@ -343,7 +409,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       stats.reset();
       requestedScale = 1;
       quality = q;
-      if (q === "eco") resolved.setSize(1, 1);
+      temporal.reset(q === "eco");
       scale = 1;
       resize();
     },
@@ -352,20 +418,19 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", restore);
       for (const r of [
-        shadow.target,
+        illumination.material,
+        sunOnPool,
+        materials,
+        lighting,
+        temporal,
         mirror,
-        age,
-        relief,
-        contact,
         frozen,
         dust.geometry,
         dust.material,
         scatter,
         veil.material,
         u.slopes.value,
-        space.glass,
         copy.geometry,
-        resolved,
         edge.material,
         cached,
         direct,
@@ -373,9 +438,6 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
         pool.material,
         pool.geometry,
         space.geometry,
-        space.map,
-        u.grain.value,
-        field,
         renderer,
       ])
         r.dispose();

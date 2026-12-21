@@ -18,6 +18,8 @@ async function init() {
   let dirty = true,
     running = true,
     first = true;
+  const hdr = $("#hdr");
+  hdr.textContent = engine.hdrFormat;
   const motion = input("motion");
   motion.checked = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   function switchView(delta: number) {
@@ -29,7 +31,10 @@ async function init() {
     $(".track span").style.width = ((index + 1) / views.length) * 100 + "%";
   }
   $("#count").textContent = String(views.length).padStart(2, "0");
-  switchView(0);
+  const view = Number(new URLSearchParams(location.search).get("view"));
+  switchView(
+    Number.isInteger(view) && view >= 1 && view <= views.length ? view - 1 : 0,
+  );
   $("#prev").onclick = () => switchView(-1);
   $("#next").onclick = () => switchView(1);
   function togglePanel(open: boolean) {
@@ -44,6 +49,8 @@ async function init() {
     "air",
     "gi",
     "reflections",
+    "refraction",
+    "bloom",
     "weather",
     "occlusion",
     "aa",
@@ -54,9 +61,11 @@ async function init() {
         id === "ev"
           ? Number(el.value)
           : el.checked
-            ? id === "air"
-              ? 0.45
-              : 1
+            ? id === "bloom"
+              ? 0.085
+              : id === "air"
+                ? 0.45
+                : 1
             : 0;
       dirty = true;
     };
@@ -65,8 +74,9 @@ async function init() {
     const quality = input("quality").value as Quality;
     input("aa").disabled = quality === "eco";
     $("#aa-label").textContent =
-      quality === "eco" ? "抗锯齿（节能档关闭）" : "边缘抗锯齿";
+      quality === "eco" ? "抗锯齿（节能档关闭）" : "时间抗锯齿 TAA";
     engine.setQuality(quality);
+    hdr.textContent = engine.hdrFormat;
     dirty = true;
   };
   $("#audio").onclick = async () => {
@@ -86,6 +96,7 @@ async function init() {
   }
   function walk() {
     nav.setWalk(!nav.walking);
+    dirty = true;
     const on = nav.walking;
     release();
     document.body.classList.toggle("walking", on);
@@ -161,6 +172,8 @@ async function init() {
             stats.calls +
             " 次绘制";
         }
+        const state = engine.needsRedraw ? "sampling" : "ready";
+        if (canvas.dataset.state !== state) canvas.dataset.state = state;
         dirty = false;
         if (first) {
           first = false;
