@@ -14,3 +14,5 @@ description: 基于本仓库的 Atmos WebGL2 渲染器制作或迭代可漫游�
 - 为新空间规划地面和高位机位，配置 orbit 和 detail，统一画质设置，按 docs/aerial.md 对照全精度截图。灯光、后期、材质优先通过 art 控制器与版本化配置共享，检查 JSON 往返。
 
 - 需要环境照明时，参照 examples/gallery/sky.js 与 tools/example-daylight.mjs，复用 environment 控制器和环境 JSON。检查太阳时间、北向、方向样本、灯具分组和 GI 数据是否与建筑匹配。使用已有场景时不要复用其他网格的探针。分别验收室内和室外曝光过渡，锁定曝光后对照远近细节。
+
+- 制作街景、产品或植被时，从 docs/kit.md 的 v0.7 接入示例和 examples/gallery/materials.js 开始。用 pbrIds 分配 13 至 19 号材质，保存 pbr 配置和原始 JSON。平面倒影与 pool 两者选一。植被按叶脉 UV 建模，薄玻璃保留透光编号。调整大面积反照率时可用 pbrAlbedos(profile) 更新烘焙输入。检查工作台与混合材质测试和手机端收起面板后的画面。

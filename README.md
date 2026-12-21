@@ -1,10 +1,21 @@
-# Atmos Engine v0.6 · Web 3D 美术工具包
+# Atmos Engine v0.7 · Web 3D 美术工具包
 
 为桌面和手机网页提供可复用的光照、材质、后期、相机和细节分级模块。用 TypeScript、Three.js、WebGL 2 和自写 GLSL 渲染，C++ 在离线阶段烘焙间接光。首个空间 **Bains du Midi** 为原创程序化建筑。模型、材质噪声、光照和环境音均在本项目生成，纹理细节来自四组 CC0 材质，运行时无需第三方资源服务器。
 
+![材质工作台](docs/materials.jpg)
+
+## v0.7 材质库与编辑器
+
+[打开材质工作台](https://devil-ps.github.io/atmos-engine/gallery/materials.html) · [积水倒影](https://devil-ps.github.io/atmos-engine/gallery/materials.html?material=puddle) · [鸟瞰](https://devil-ps.github.io/atmos-engine/gallery/materials.html?view=aerial) · [下载独立包](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip) · [快速接入](docs/kit.md#v07-材质工作台)
+
+七个材质槽涵盖湿润沥青、积水、汽车漆、玻璃、金属、混凝土和植被。选择下方色样进入对应近景，切换天气和机位检查细节。手机可左右滑动色样，点「调参数」展开面板。支持单项或整库 JSON 导入导出、撤销、重做与复位。[手机界面](docs/materials-mobile.jpg)
+
+在自己的网页中用 `pbrIds` 分配材质，给 `mountSpace` 传入 `pbr` 配置，通过 `app.pbr` 更新参数。可选挂载 `mountMaterialEditor`。新材质使用一张程序化生成的打包纹理，纯 PBR 工作台跳过旧贴图下载。支持平面倒影、分层高光和薄玻璃透明混合。详见[限制与光照原理](docs/rendering.md)、[贴图生成](docs/materials.md)和[性能条件](docs/performance.md)。
+
+## 泳馆体验
+
 ![泳馆实景](docs/desktop.jpg)
 
-## 体验
 
 [在线体验](https://devil-ps.github.io/atmos-engine/) · [美术编辑器](https://devil-ps.github.io/atmos-engine/?view=5&studio=1) · [鸟瞰轨道](https://devil-ps.github.io/atmos-engine/?view=5) · [独立示例](https://devil-ps.github.io/atmos-engine/gallery/) · [下载最新独立包](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip) · [复用指南](docs/kit.md)
 

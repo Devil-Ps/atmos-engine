@@ -29,11 +29,16 @@ export interface MaterialConfig {
   weathering?: number;
   tileMeters?: [number, number];
 }
-export async function createMaterials(config: MaterialConfig) {
-  const [age, relief] = await Promise.all([
-    packedTexture(config.age),
-    packedTexture(config.relief),
-  ]);
+export async function createMaterials(
+  config: MaterialConfig,
+  skipLegacyMaps = false,
+) {
+  const [age, relief] = skipLegacyMaps
+    ? [null, null]
+    : await Promise.all([
+        packedTexture(config.age),
+        packedTexture(config.relief),
+      ]);
   const noise = grain();
   return {
     uniforms: {
@@ -69,24 +74,30 @@ export async function createMaterials(config: MaterialConfig) {
       }
     },
     dispose() {
-      age.dispose();
-      relief.dispose();
+      age?.dispose();
+      relief?.dispose();
       noise.dispose();
       config.sign?.dispose();
     },
   };
 }
-export const materialGLSL = `
-uniform sampler2D signMap,reliefMap,ageMap;
-uniform vec2 tileScale,textureMeters;
-uniform vec3 finishControls;
-uniform vec4 finishStyles[13];
-uniform float weather;
+export const bumpGLSL = `
 vec3 bump(vec3 n,vec2 slope){
  vec3 a=abs(n);
  vec3 d=a.y>.7?vec3(slope.x,0.,slope.y):a.x>.7?vec3(0.,slope.y,slope.x):vec3(slope,0.);
  return normalize(n+d-n*dot(d,n));
 }
+`;
+export const materialGLSL =
+  `
+uniform sampler2D signMap,reliefMap,ageMap;
+uniform vec2 tileScale,textureMeters;
+uniform vec3 finishControls;
+uniform vec4 finishStyles[13];
+uniform float weather;
+` +
+  bumpGLSL +
+  `
 // Smooth masonry across the mip transition instead of dropping mortar
 // when one pixel spans several tiles.
 float checker(vec2 q){
@@ -110,9 +121,10 @@ Finish getFinish(int k,vec3 n,vec2 uv){
  vec2 ageUV=k==8?(ax.y>.7?P.zx:P.zy)/2.06:uv/textureMeters.y;
  vec3 damage=texture2D(ageMap,ageUV).rgb;
  vec4 fleck=texture2D(grain,uv*.39);
- float f=.58*noise(uv*1.14)+.42*stone.b;
+ bool fullDetail=fine>.5&&clipWater< -10.;
+ float f=fullDetail?.58*noise(uv*1.14)+.42*stone.b:.29+.42*stone.b;
  float grit=fleck.r;
- float grime=noise(uv*vec2(5.1,.49));
+ float grime=fullDetail?noise(uv*vec2(5.1,.49)):fleck.g;
  float wear=weather*smoothstep(.49,.71,f*.51+grime*.28+grit*.21);
  float rough=.72, wet=0.;
  vec2 relief=(stone.rg*2.-1.)*finishControls.y*(.36+.64*micro);
@@ -187,7 +199,7 @@ Finish getFinish(int k,vec3 n,vec2 uv){
  }
 
  // Preserve specular energy as the microgeometry becomes subpixel.
- float variance=min(.12,.11*(dot(dFdx(n),dFdx(n))+dot(dFdy(n),dFdy(n))));
+ float variance=fullDetail?min(.12,.11*(dot(dFdx(n),dFdx(n))+dot(dFdy(n),dFdy(n)))):.008;
  vec4 style=finishStyles[clamp(k,0,12)];
  albedo*=style.rgb;
  rough=clamp(sqrt(rough*rough+variance+(1.-micro)*.018)+finishControls.z+style.w,.13,.985);

@@ -34,7 +34,7 @@ for (const [name, patch] of Object.entries(looks)) {
     JSON.stringify(profile, null, 2) + "\n",
   );
 }
-const { environments, defaultEnvironment } =
+const { environments, defaultEnvironment, pbrDefaults } =
   await import("../web3d-kit/atmos.js");
 await mkdir(outDir + "/environments", { recursive: true });
 for (const [name, patch] of Object.entries(environments)) {
@@ -43,6 +43,17 @@ for (const [name, patch] of Object.entries(environments)) {
     JSON.stringify({ ...defaultEnvironment, ...patch }, null, 2) + "\n",
   );
 }
+await mkdir(outDir + "/pbr", { recursive: true });
+for (const [name, material] of Object.entries(pbrDefaults)) {
+  await writeFile(
+    outDir + "/pbr/" + name + ".json",
+    JSON.stringify({ version: 1, name, material }, null, 2) + "\n",
+  );
+}
+await writeFile(
+  outDir + "/pbr/library.json",
+  JSON.stringify({ version: 1, surfaces: pbrDefaults }, null, 2) + "\n",
+);
 if (process.argv.includes("--deploy")) {
   await cp(outDir, "dist/gallery", { recursive: true });
 }
@@ -52,6 +63,7 @@ for (const file of [
   "probes.mjs",
   "example-bake.mjs",
   "example-daylight.mjs",
+  "surface-maps.mjs",
 ]) {
   await cp("tools/" + file, outDir + "/tools/" + file);
 }

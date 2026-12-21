@@ -1,6 +1,6 @@
 {
   "name": "atmos-engine",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,7 +12,8 @@
     "profile": "node tools/profile.mjs",
     "contact": "g++ -std=c++17 -O3 tools/contact.cpp -o tools/contact && node tools/contact.mjs",
     "materials": "node tools/materials.mjs",
-    "build:kit": "node tools/kit.mjs"
+    "build:kit": "node tools/kit.mjs",
+    "materials:pbr": "node tools/surface-maps.mjs"
   },
   "dependencies": {
     "three": "^0.180.0"

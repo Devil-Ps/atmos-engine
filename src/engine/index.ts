@@ -1,3 +1,19 @@
+export { mountMaterialEditor, surfaceLabels } from "./material-editor";
+export {
+  pbrIds,
+  pbrDefaults,
+  pbrAlbedos,
+  pbrLimits,
+  surfaceNames,
+  createMaterialLibrary,
+  validateMaterial,
+  validatePBR,
+  type MaterialLibrary,
+  type SurfaceName,
+  type SurfaceParameters,
+  type PBRConfig,
+  type PBRProfile,
+} from "./pbr";
 export { createExposureMeter, adaptationGLSL } from "./exposure";
 export { skyGLSL } from "./sky";
 export { loadTransport } from "./transport";
@@ -27,7 +43,14 @@ export { type Look } from "./hdr";
 export { OrbitRig, type OrbitOptions } from "./orbit";
 export { type DetailLevel, type DetailOptions } from "./lod";
 export { Batch, type Point } from "./batch";
-export { TorusGeometry, SphereGeometry, CylinderGeometry } from "three";
+export {
+  TorusGeometry,
+  SphereGeometry,
+  CylinderGeometry,
+  PlaneGeometry,
+  BufferGeometry,
+  Float32BufferAttribute,
+} from "three";
 export { finishes, createMaterials, type MaterialConfig } from "./materials";
 export { createLighting, type LightingConfig } from "./lighting";
 export { createRenderer, type Space, type Quality } from "./renderer";
@@ -62,6 +85,7 @@ export async function mountSpace(
   }
   const nav = navigation(engine.camera, canvas, views, () => false, wake);
   const unsubscribe = engine.art.subscribe(refresh);
+  const stopPBR = engine.pbr?.subscribe(refresh);
   const unwatch = engine.environment.subscribe(wake);
   const observer = new ResizeObserver(refresh);
   observer.observe(canvas);
@@ -87,6 +111,7 @@ export async function mountSpace(
   wake();
   return {
     environment: engine.environment,
+    pbr: engine.pbr,
     art: engine.art,
     show(index: number) {
       refresh();
@@ -115,6 +140,7 @@ export async function mountSpace(
       refresh();
     },
     dispose() {
+      stopPBR?.();
       unsubscribe();
       unwatch();
       disposed = true;

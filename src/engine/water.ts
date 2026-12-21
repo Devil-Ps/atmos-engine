@@ -1,3 +1,4 @@
+import { displayGLSL } from "./hdr";
 import { common } from "./shaders";
 
 // Orthographic light field on the water plane, independent of camera and time.
@@ -12,6 +13,7 @@ void main(){
 }`;
 export const water =
   common +
+  displayGLSL +
   `
 uniform sampler2D mirror,backdropDepth,slopes,sunOnPool;
 uniform vec2 mirrorScale,sunSlope;

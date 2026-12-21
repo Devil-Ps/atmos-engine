@@ -50,7 +50,7 @@ export function sunDepth(
     side: T.DoubleSide,
     vertexShader: `attribute vec4 surface;varying float kind;
  void main(){kind=surface.w;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying float kind;void main(){if(abs(kind-5.)<.1 || abs(kind-7.)<.1)discard;gl_FragColor=vec4(1.);}`,
+    fragmentShader: `varying float kind;void main(){if(abs(kind-5.)<.1 || abs(kind-7.)<.1 || abs(kind-16.)<.1)discard;gl_FragColor=vec4(1.);}`,
   });
   const caster = new T.Mesh(mesh.geometry, material);
   const matrix = new T.Matrix4();

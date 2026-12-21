@@ -1,6 +1,7 @@
-import { materialGLSL } from "./materials";
+import { pbrGLSL } from "./pbr-shader";
+import { materialGLSL, bumpGLSL } from "./materials";
 import { lightingGLSL, shadeGLSL } from "./lighting";
-import { hdrGLSL } from "./hdr";
+import { hdrGLSL, displayGLSL } from "./hdr";
 export const vertex = `
 attribute vec4 surface;
 varying vec4 mat;
@@ -11,6 +12,10 @@ void main(){
  P=(modelMatrix*vec4(position,1.)).xyz;
  N=mat3(modelMatrix)*normal;
  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
+ #ifdef OPAQUE_PBR
+ // Reject glass here so it produces no fragments in the opaque pass.
+ if(abs(surface.w-16.)<.1)gl_Position=vec4(2.,2.,2.,1.);
+ #endif
 }`;
 const common =
   `
@@ -36,11 +41,12 @@ float grout(vec2 u,float width){
 ` +
   hdrGLSL +
   lightingGLSL;
-export const surface =
-  common +
-  materialGLSL +
-  shadeGLSL +
-  `
+export function surfaceShader(pbr: boolean, onlyPBR = false) {
+  return (
+    common +
+    (onlyPBR ? bumpGLSL : materialGLSL + shadeGLSL) +
+    (pbr ? pbrGLSL : "") +
+    `
 void main(){
  if(P.y<clipWater)discard;
  // Alpha zero keeps the underwater backdrop out of the architecture history.
@@ -51,24 +57,39 @@ void main(){
  vec2 uv=ax.y>.7?P.xz:ax.x>.7?P.zy:P.xy;
 
  int k=int(mat.w+.5);
+ ${onlyPBR ? `if(k==6){gl_FragColor=vec4(storeLight(haze(lampScale*vec3(3.16,1.62,.54),P)),1.);return;}` : ""}
+ ${
+   pbr
+     ? `
+ if(k>=13&&k<=19){
+  gl_FragColor=vec4(storeLight(haze(pbrShade(k,n,v,uv),P)),1.);
+  return;
+ }`
+     : ""
+ }
+ ${onlyPBR ? "" : legacyFinish}
+}`
+  );
+}
+const legacyFinish = `
  if(k==5||k==9){
    vec2 q=k==5?windowUV(P):vec2(P.x/7.76+.5,fract((P.z+.5*roomSize.z)/windows.x));
    vec3 pane=glazing>.5?texture2D(panel,q).rgb:vec3(1.);
    vec3 colored=skyRGB*pane*pane*vec3(1.53,1.61,1.65);
    if(k==5){
     float clear=1.-smoothstep(.42,.64,q.y);
-    float trees=smoothstep(.38,.72,fbm(uv*.69)+.32*(3.55-P.y));
+    float trees=smoothstep(.38,.72,(fine>.5?fbm(uv*.69):noise(uv*.69))+.32*(3.55-P.y));
     vec3 sky=mix(useSky>.5?skyRadiance(-v):vec3(2.5,2.42,1.94),skyRGB*vec3(.14,.29,.15),trees);
     colored=mix(colored,sky,.84*clear);
    }
-   colored*=.75+.44*noise(uv*65.)+.19*noise(uv*7.);
+   if(fine>.5)colored*=.75+.44*noise(uv*65.)+.19*noise(uv*7.);
    gl_FragColor=vec4(storeLight(haze(colored,P)),1.);return;
  }
  vec3 geometric=n;
 
  vec3 radiance=shade(getFinish(k,n,uv),k,geometric,v);
  gl_FragColor=vec4(storeLight(haze(radiance,P)),1.);
-}`;
+`;
 // Low-res scattering, only recomputed on a camera or lighting change.
 // Stop rays on the first opaque surface or on the finite water plane.
 export const atmosphere =
@@ -113,6 +134,7 @@ void main(){
 }`;
 export const copyScreen =
   hdrGLSL +
+  displayGLSL +
   `
 varying vec2 st;
 uniform sampler2D image,scatterMap;

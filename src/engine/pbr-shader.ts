@@ -1,0 +1,161 @@
+// Only linked for spaces opting into PBR. The 7 slots occupy 28 vec4s;
+// all sliders change existing uniforms, never the shader program.
+const shared = `
+uniform vec4 pbrBase[7],pbrSurface[7],pbrLayer[7],pbrOptics[7];
+uniform sampler2D surfaceMap;
+uniform float studioStrength;
+float pow5(float v){float vv=v*v;return vv*vv*v;}
+vec3 schlick(vec3 f0,float c){return mix(f0,vec3(1.),pow5(1.-sat(c)));}
+// GGX distribution with height-correlated Smith visibility.
+float specularDV(float nh,float nl,float nv,float rough){
+ float a=rough*rough,a2=a*a;
+ float den=nh*nh*(a2-1.)+1.;
+ float visibility=.5/max(.0001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
+ return min(64.,a2*visibility/max(.00000001,3.141593*den*den));
+}
+// Analytic sky and ground lobes plus optional softbox reflections. The white
+// strips are studio lighting, separate from the sun and the planar mirror.
+vec3 specularEnvironment(vec3 r,float rough){
+ float blur=rough*rough;
+ float above=smoothstep(-.055-blur,.075+blur,r.y);
+ vec3 ground=vec3(.048,.054,.059)+.085*max(0.,1.+r.y);
+ vec3 dome=mix(vec3(1.08,1.04,.99),vec3(.21,.375,.62),smoothstep(0.,.83,r.y));
+ vec3 radiance=mix(ground,dome,above)*skyRGB;
+ if(studioStrength>0.){
+  float side=abs(dot(r,vec3(.916,0.,.401)));
+  float panel=1.-smoothstep(.052,.068+blur*.34,abs(side-.69));
+  float rim=1.-smoothstep(.011,.026+blur*.34,abs(r.y-.38));
+  radiance+=studioStrength*(panel*2.7*max(r.y,0.)+rim*.82)*vec3(1.,.92,.78);
+ }
+ return mix(radiance,skyRGB*.31,rough*.72);
+}
+`;
+export const pbrGLSL =
+  shared +
+  `
+uniform sampler2D pavementMirror;
+uniform vec2 mirrorScale;
+uniform float planarActive,planarLevel;
+vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
+ int i=k-13;
+ vec4 base=pbrBase[i],props=pbrSurface[i],layer=pbrLayer[i],opt=pbrOptics[i];
+ float metal=props.x,scale=props.y,relief=props.z,age=props.w;
+ float rough=base.a,wet=layer.x,coat=layer.z,coatR=layer.w;
+ vec3 albedo=mat.rgb*base.rgb;
+ bool road=k==13||k==14;
+ bool leaf=k==19;
+ vec2 q=uv*scale;
+ vec2 footprint=fwidth(q);
+ float fineDetail=1.-smoothstep(.006,.085,max(footprint.x,footprint.y));
+ bool detailed=fine>.5&&clipWater< -10.;
+ vec3 sampleData=texture2D(surfaceMap,q).rgb;
+ float pattern=sampleData.b;
+ vec2 grainNormal=sampleData.rg*2.-1.;
+ float film=0.;
+ vec3 n=geometric;
+ if(road){
+   float water=texture2D(surfaceMap,q*.27).b;
+   float wetEdge=water+.105*(pattern-.5);
+   float aa=max(.026,fwidth(wetEdge)*.64);
+   film=smoothstep(1.-layer.y-aa,1.-layer.y+aa,wetEdge)*smoothstep(0.,.06,layer.y)*wet;
+   float gravel=dot(grainNormal,vec2(.42,-.65));
+   float pits=smoothstep(.34,.56,abs(gravel));
+   albedo*=max(.16,.86+gravel*.83+pattern*.34-pits*age*.68);
+   rough+=age*gravel*.18;
+   n=bump(n,grainNormal*(.71-.69*film)*relief);
+ }else if(k==15){
+   // Metallic flake is filtered out before it becomes subpixel.
+   float flakes=abs(grainNormal.x-grainNormal.y)*fineDetail;
+   albedo*=.86+flakes*.41+age*(pattern-.62)*.7;
+   n=bump(n,grainNormal*relief*.10);
+   rough+=age*(.7-.45*pattern)*.32;
+ }else if(k==17){
+   float brush=detailed?texture2D(surfaceMap,q*vec2(.13,2.7)).r-.5:grainNormal.x*.18;
+   float oxide=age*smoothstep(.43,.72,pattern+brush*.17);
+   metal*=1.-oxide;
+   albedo=mix(albedo*(1.+brush*.36),vec3(.18,.056,.022),oxide);
+   rough+=oxide*.28+brush*.08;
+   n=bump(n,vec2(.08*grainNormal.x,brush*.52)*relief);
+ }else if(k==18){
+   float streak=detailed?texture2D(surfaceMap,q*vec2(1.34,.26)).b:pattern;
+   float holes=smoothstep(.52,.69,dot(grainNormal,grainNormal));
+   albedo*=max(.16,.76+pattern*.4+age*((streak-.44)*.82-.55*holes));
+   n=bump(n,grainNormal*.62*relief);
+ }else if(leaf){
+   float mid=abs(st.x-.5);
+   float w=max(.001,fwidth(st.x));
+   float rib=1.-smoothstep(.015,.026+w,mid);
+   float wave=(st.y-mid*.24)*120.;
+   float veins=sin(wave)*(1.-smoothstep(.7,3.1,fwidth(wave)));
+   albedo*=.68+st.y*.42+rib*.33+veins*.081+pattern*.26;
+   albedo=mix(albedo,vec3(.34,.16,.025),age*smoothstep(.62,1.,st.y+pattern*.17));
+   n=bump(n,relief*(grainNormal*.085+vec2(veins*.07,0.)));
+ }
+ albedo*=mix(1.,.51,wet);
+ rough=mix(rough,max(.09,rough*.49),wet);
+ rough=mix(rough,.064,film);
+ float variance=detailed?min(.08,.08*(dot(dFdx(geometric),dFdx(geometric))+dot(dFdy(geometric),dFdy(geometric)))):.003;
+ rough=clamp(sqrt(rough*rough+variance+(.012-.011*film)*(1.-fineDetail)),.055,1.);
+ coatR=clamp(sqrt(coatR*coatR+variance),.055,1.);
+ float nv=max(.001,dot(n,v)),nl=sat(dot(n,light));
+ vec3 h=normalize(v+light);
+ float nh=sat(dot(n,h)),vh=sat(dot(v,h));
+ float dielectric=mix(opt.y,.0204,film);
+ vec3 f0=mix(vec3(dielectric),albedo,metal);
+ vec3 F=schlick(f0,vh);
+ float sunlight=shadow(P+geometric*.018)*sunPower;
+ vec3 direct=solarTint()*sunlight;
+ vec3 diffuse=albedo*(1.-metal);
+ vec3 directBRDF=diffuse*(1.-F)+F*specularDV(nh,nl,nv,rough);
+ vec3 reflected=reflect(-v,n);
+ vec3 env=specularEnvironment(reflected,rough);
+ if(road&&planarActive>.5&&abs(P.y-planarLevel)<.035&&geometric.y>.98){
+   vec2 coord=gl_FragCoord.xy/(viewScale*resolution);
+   coord.y=1.-coord.y;
+   coord+=grainNormal*relief*mix(.021,.001,film)*fineDetail;
+   vec3 mirrorLight=readLight(texture2D(pavementMirror,clamp(coord,.002,.998)*mirrorScale).rgb);
+   env=mix(env,mirrorLight,sat(film+.78*wet*(1.-rough)));
+ }
+ vec3 giLight=skyRGB*skyTint*(.19+.33*max(n.y,0.));
+ if(gi>.5){
+   vec3 pos=(P+.13*geometric-vec3(0.,roomSize.y*.5,0.))/extent+.5;
+   vec3 bounce=texture(probes,pos).rgb;
+   if(directionality>0.&&detailed)bounce*=clamp(1.+directionality*dot(texture(momentMap,pos).xyz*2.-1.,n),.48,1.62);
+   giLight+=bounce*bounceStrength*probeTint;
+ }
+ float ao=1.;
+ if(occlusion>.5)ao=mix(.36,1.,smoothstep(.14,.88,texture(openSky,(P+.17*geometric)/roomSize+vec3(.5,0.,.5)).r));
+ vec3 indirect=diffuse*giLight*ambient*ao+env*schlick(f0,nv)*(1.-rough*.71);
+ vec3 lit=indirect+direct*nl*directBRDF;
+ if(coat>.001){
+   float Fc=coat*(.04+.96*pow5(1.-nv));
+   vec3 sheen=detailed?specularEnvironment(reflected,coatR):env;
+   lit=lit*(1.-Fc)+Fc*sheen*(1.-coatR*.58);
+   lit+=direct*nl*coat*(.04+.96*pow5(1.-vh))*specularDV(nh,nl,nv,coatR);
+ }
+ if(leaf)lit+=albedo*opt.x*direct*max(0.,dot(-n,light))*.78;
+ return lit;
+}
+`;
+export const paneGLSL =
+  shared +
+  `
+void main(){
+ if(P.y<clipWater)discard;
+ vec3 v=normalize(cameraPosition-P),n=normalize(N);
+ vec4 b=pbrBase[3],s=pbrSurface[3],o=pbrOptics[3];
+ vec2 uv=(abs(n.x)>.7?P.zy:P.xy)*s.y;
+ vec3 dust=texture2D(surfaceMap,uv).rgb;
+ n=normalize(n+vec3(dust.x-.5,dust.y-.5,0.)*s.z*.15);
+ float nv=abs(dot(n,v));
+ float F=o.y+(1.-o.y)*pow5(1.-nv);
+ float opacity=clamp(1.-o.x*(1.-F)+s.w*dust.b*.22+b.w*.12,.015,1.);
+ vec3 env=specularEnvironment(reflect(-v,n),b.w);
+ float alpha=sat(F/opacity);
+ vec3 color=mix(b.rgb*mat.rgb*(skyRGB*.55+.08),env,alpha);
+ vec3 h=normalize(v+light);
+ float nl=sat(dot(n,light));
+ color+=solarTint()*sunPower*nl*shadow(P)*o.y*specularDV(sat(dot(h,n)),nl,nv,b.w)/opacity;
+ gl_FragColor=vec4(storeLight(haze(color,P)),opacity);
+}
+`;

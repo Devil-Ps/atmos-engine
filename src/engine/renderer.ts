@@ -1,7 +1,14 @@
+import {
+  createMaterialLibrary,
+  glazingGeometry,
+  pbrIds,
+  type PBRConfig,
+} from "./pbr";
+import { paneGLSL } from "./pbr-shader";
 import { createExposureMeter } from "./exposure";
 import { createEnvironment, type EnvironmentProfile } from "./environment";
 import { skyMesh } from "./sky";
-import { hdrGLSL } from "./hdr";
+import { hdrGLSL, displayVertex, displayGLSL } from "./hdr";
 import { createArtController } from "./art";
 import { colorGrade, type Look } from "./hdr";
 import { detailStream, type DetailOptions } from "./lod";
@@ -15,8 +22,14 @@ import { FrameWindow } from "./performance";
 import { sunlightDust } from "./dust";
 import * as T from "three";
 import { water, poolLight } from "./water";
-import { vertex, surface, atmosphere, copyScreen } from "./shaders";
-import { rippleAtlas } from "./textures";
+import {
+  vertex,
+  surfaceShader,
+  common,
+  atmosphere,
+  copyScreen,
+} from "./shaders";
+import { rippleAtlas, packedTexture } from "./textures";
 import { createLighting, type LightingConfig } from "./lighting";
 import { createMaterials, type MaterialConfig } from "./materials";
 import type { Point } from "./batch";
@@ -28,6 +41,7 @@ export interface Space {
   detail?: DetailOptions | false;
   look?: Look;
   materials: MaterialConfig;
+  pbr?: PBRConfig;
   lighting: LightingConfig;
   pool?: {
     width: number;
@@ -41,6 +55,32 @@ export interface Space {
 }
 export type Quality = "auto" | "eco" | "high";
 export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
+  const plane = space.pbr?.reflection;
+  if (
+    plane &&
+    (space.pool ||
+      !Number.isFinite(plane.width) ||
+      !Number.isFinite(plane.length) ||
+      !(plane.width > 0 && plane.length > 0 && Number.isFinite(plane.level)))
+  )
+    throw Error("需要单个有效水平反射面，不能与水池同时启用");
+  const pbr = space.pbr ? createMaterialLibrary(space.pbr.profile) : undefined;
+  // Select the program once at load. Mixed scenes still support the old slots.
+  const used = new Set<number>();
+  if (pbr) {
+    const attr = space.geometry.attributes.surface;
+    for (let i = 0; i < attr.count; i++) used.add(attr.getW(i));
+  }
+  const onlyPBR =
+    !!pbr && [...used].every((id) => id === 6 || (id >= 13 && id <= 19));
+  function hasWetRoad() {
+    const layers = pbr?.uniforms.pbrLayer.value;
+    return (
+      layers &&
+      ((used.has(pbrIds.wetAsphalt) && layers[0].x > 0) ||
+        (used.has(pbrIds.puddle) && layers[1].x > 0))
+    );
+  }
   const small = matchMedia("(pointer: coarse)").matches || innerWidth < 700;
   const basin = space.pool ?? { width: 0, length: 0, level: -100, depth: 1 };
   const renderer = new T.WebGLRenderer({
@@ -61,16 +101,17 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     initialSky && initialSky.solar[0] > 0
       ? { ...space.lighting, sun: initialSky.sun }
       : space.lighting;
-  const [lighting, materials] = await Promise.all([
+  const [lighting, materials, surfaceMap] = await Promise.all([
     createLighting(renderer, room, initialLight, small ? 1536 : 3072),
-    createMaterials(space.materials),
+    createMaterials(space.materials, onlyPBR && !!space.pbr?.map),
+    space.pbr?.map ? packedTexture(space.pbr.map) : null,
   ]);
   const primary =
     space.detail === false
       ? undefined
       : detailStream(space.geometry, space.detail);
   const secondary =
-    space.pool && space.detail !== false
+    (space.pool || plane) && space.detail !== false
       ? detailStream(space.geometry, space.detail)
       : undefined;
   if (primary) room.geometry = primary.geometry;
@@ -84,7 +125,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   let environmentChanged = !!current;
   const grade = colorGrade(space.look);
   const packedLight = { value: 1 };
-  const boundReflection = poolScissor(basin);
+  const boundReflection = poolScissor(plane ?? basin);
+  let mirrorVisible = false;
   const mirror = new T.WebGLRenderTarget(1, 1);
   // Cache the dry architecture with depth so railings still occlude water.
   const frozen = new T.WebGLRenderTarget(1, 1, {
@@ -139,6 +181,12 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     ...meter.uniforms,
     ...lighting.uniforms,
     ...materials.uniforms,
+    ...pbr?.uniforms,
+    surfaceMap: { value: surfaceMap ?? materials.uniforms.reliefMap.value },
+    planarActive: { value: 0 },
+    planarLevel: { value: plane?.level ?? -100 },
+    pavementMirror: { value: null as T.Texture | null },
+    studioStrength: { value: space.pbr?.studio ?? 0 },
     packedLight,
     fine: { value: 1 },
     aa: { value: 1 },
@@ -195,6 +243,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     vertexShader: copy.material.vertexShader,
     fragmentShader:
       hdrGLSL +
+      displayGLSL +
       `varying vec2 st;uniform sampler2D image;
        void main(){
          vec3 v=texture2D(image,st).rgb;v*=v;
@@ -215,22 +264,40 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     }),
   );
   veil.frustumCulled = false;
+  direct.vertexShader = displayVertex(direct.vertexShader);
+  cached.vertexShader = direct.vertexShader;
   room.material.dispose();
   room.material = new T.ShaderMaterial({
     uniforms: u,
     vertexShader: vertex,
-    fragmentShader: surface,
+    defines: pbr ? { OPAQUE_PBR: 1 } : {},
+    fragmentShader: surfaceShader(!!pbr, onlyPBR),
     side: T.FrontSide,
   });
   const sky = skyMesh(u);
   sky.visible = !!current;
   scene.add(room);
+  const pane = pbr ? glazingGeometry(space.geometry) : undefined;
+  const glass = pane
+    ? new T.Mesh(
+        pane,
+        new T.ShaderMaterial({
+          uniforms: u,
+          vertexShader: vertex,
+          fragmentShader: common + paneGLSL,
+          transparent: true,
+          depthWrite: false,
+          side: T.FrontSide,
+        }),
+      )
+    : undefined;
+  if (glass) scene.add(glass);
   if (space.skyBackground !== false) scene.add(sky);
   const pool = new T.Mesh(
     new T.PlaneGeometry(basin.width, basin.length),
     new T.ShaderMaterial({
       uniforms: u,
-      vertexShader: vertex,
+      vertexShader: displayVertex(vertex),
       fragmentShader: water,
     }),
   );
@@ -243,7 +310,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     copy.geometry,
     new T.ShaderMaterial({
       uniforms: u,
-      vertexShader: copy.material.vertexShader,
+      vertexShader: edge.material.vertexShader,
       fragmentShader: poolLight,
       depthTest: false,
       depthWrite: false,
@@ -263,6 +330,12 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     scale = 1,
     frame = 0,
     paused = false;
+  let editing = false;
+  const unwatchPBR = pbr?.subscribe(() => {
+    editing = true;
+    frame = 0;
+    temporal.reset();
+  });
   const unsubscribe = environment.subscribe(() => {
     const p = environment.read();
     if (
@@ -300,6 +373,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       space.materials.anisotropy ?? 8,
     );
     materials.filter(anisotropy);
+    if (surfaceMap && surfaceMap.anisotropy !== anisotropy) {
+      surfaceMap.anisotropy = anisotropy;
+      surfaceMap.needsUpdate = true;
+    }
     const lightWater = quality === "eco" || (small && quality !== "high");
     if (lightWater !== !!pool.material.defines.LIGHT_WATER) {
       pool.material.defines.LIGHT_WATER = lightWater;
@@ -404,7 +481,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     if (moving && !interactive) temporal.reset();
     const refine = !redraw && temporal.pending;
     if (redraw) {
-      settling = small && interactive && quality !== "high";
+      settling = small && (interactive || editing) && quality !== "high";
+      editing = false;
       const ratio = settling ? (quality === "eco" ? 0.66 : 0.73) : 1;
       for (const target of [frozen, mirror]) {
         const w = Math.max(1, Math.round(target.width * ratio));
@@ -423,18 +501,26 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       );
     }
     u.fine.value = settling || quality === "eco" ? 0 : 1;
-    if (redraw) pool.visible = !!space.pool && boundReflection(camera, mirror);
+    if (redraw) {
+      mirrorVisible =
+        !!(space.pool || (plane && hasWetRoad())) &&
+        camera.position.y > (plane ?? basin).level &&
+        boundReflection(camera, mirror);
+      pool.visible = !!space.pool && mirrorVisible;
+      u.planarActive.value = 0;
+      u.pavementMirror.value = null;
+    }
     const budget =
       (space.detail ? space.detail.errorPixels : undefined) ??
       (quality === "high" ? 0.45 : quality === "eco" ? 1 : 0.72);
     if (redraw) primary?.update(camera, canvas.height, budget, useDetail);
-    if (pool.visible && u.reflections.value && redraw) {
+    if (mirrorVisible && u.reflections.value && redraw) {
       mirrorCam.copy(camera);
-      mirrorCam.position.y = pool.position.y * 2 - camera.position.y;
+      mirrorCam.position.y = (plane ?? basin).level * 2 - camera.position.y;
       camera.getWorldDirection(dir);
       dir.y *= -1;
       mirrorCam.lookAt(dir.add(mirrorCam.position));
-      u.clipWater.value = pool.position.y;
+      u.clipWater.value = plane ? plane.level + 0.002 : pool.position.y;
       if (secondary) {
         secondary.update(mirrorCam, mirror.height, budget, useDetail);
         room.geometry = secondary.geometry;
@@ -444,6 +530,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       room.geometry = primary?.geometry ?? space.geometry;
       renderer.setRenderTarget(null);
       u.clipWater.value = -100;
+      if (plane) {
+        u.planarActive.value = 1;
+        u.pavementMirror.value = mirror.texture;
+      }
     }
     if (redraw || refine) {
       const filter = u.aa.value > 0 && !settling && quality !== "eco";
@@ -511,6 +601,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     u,
     render,
     environment,
+    pbr,
     art: createArtController(u, () => {
       frame = 0;
       temporal.reset();
@@ -529,7 +620,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       return {
         primary: primary?.stats,
         reflection:
-          pool.visible && u.reflections.value ? secondary?.stats : undefined,
+          mirrorVisible && u.reflections.value ? secondary?.stats : undefined,
       };
     },
     get hdrFormat() {
@@ -558,6 +649,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     },
     dispose() {
       unsubscribe();
+      unwatchPBR?.();
+      glass?.material.dispose();
+      pane?.dispose();
+      surfaceMap?.dispose();
       observer.disconnect();
       primary?.dispose();
       secondary?.dispose();

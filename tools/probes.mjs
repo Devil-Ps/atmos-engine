@@ -13,7 +13,7 @@ export function bakeProbes(scene, executable = "./tools/bake") {
     power = [3.9, 2.94, 1.8],
     sky = [0.68, 0.85, 1],
     emitters = {},
-    windows = [5],
+    windows = [5, 16],
     albedos = {},
     output,
   } = scene;
