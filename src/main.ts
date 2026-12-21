@@ -22,6 +22,7 @@ async function init() {
   motion.checked = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   function switchView(delta: number) {
     if (nav.walking) return;
+    dirty = true;
     const { index, name } = nav.show(nav.index + delta);
     $("#counter").textContent = String(index + 1).padStart(2, "0");
     $("#caption").textContent = name;
@@ -117,6 +118,7 @@ async function init() {
   document.addEventListener("visibilitychange", () => {
     running = !document.hidden;
     audio.background();
+    engine.resetStats();
     last = performance.now();
     dirty = true;
   });
@@ -128,18 +130,23 @@ async function init() {
     if (running) {
       const moving = nav.step(dt);
       if (motion.checked || dirty || moving || engine.needsRedraw) {
-        const stats = engine.render(motion.checked ? dt : 0, dirty || moving);
+        const stats = engine.render(
+          motion.checked ? dt : 0,
+          dirty || moving,
+          moving && !dirty,
+        );
         if (!motion.checked) $("#stats").textContent = "静态按需渲染";
-        else if (stats)
+        else if (stats) {
           $("#stats").textContent =
             stats.fps +
-            " FPS · " +
-            canvas.width +
-            "×" +
-            canvas.height +
+            " FPS · P95 " +
+            stats.p95.toFixed(1) +
+            " ms\n建筑 " +
+            stats.shaded.join("×") +
             " · " +
             stats.calls +
-            " draws";
+            " 次绘制";
+        }
         dirty = false;
         if (first) {
           first = false;
@@ -149,7 +156,11 @@ async function init() {
     }
     requestAnimationFrame(frame);
   }
-  motion.onchange = () => (dirty = true);
+  motion.onchange = () => {
+    dirty = true;
+    engine.resetStats();
+    if (motion.checked) $("#stats").textContent = "正在采样…";
+  };
   requestAnimationFrame(frame);
 }
 init().catch((error) => {

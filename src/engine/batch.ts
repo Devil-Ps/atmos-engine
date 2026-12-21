@@ -29,7 +29,7 @@ export class Batch {
   }
   bar(a: Point, b: Point, r: number, c: string, k = 0, n = 8) {
     const d = new T.Vector3(...b).sub(new T.Vector3(...a));
-    const g = new T.CylinderGeometry(r, r, d.length(), n);
+    const g = new T.CylinderGeometry(r, r, d.length(), n, 1, r < 0.095);
     g.applyQuaternion(
       new T.Quaternion().setFromUnitVectors(
         new T.Vector3(0, 1, 0),

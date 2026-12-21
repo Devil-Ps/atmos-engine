@@ -57,3 +57,52 @@ export function sunDepth(
     ),
   };
 }
+
+// Periodic wave derivatives and refraction ridges in a single mipmapped texture.
+export function rippleAtlas() {
+  const n = 256,
+    size = n * n;
+  const bytes = new Uint8Array(size * 4);
+  const height = new Float32Array(size);
+  let seed = 793;
+  const random = () => {
+    seed = Math.imul(seed, 16807) >>> 0;
+    return seed / 4294967296;
+  };
+  for (const period of [32, 16, 8, 4]) {
+    const cells = n / period;
+    const data = Float32Array.from({ length: cells * cells }, random);
+    const at = (x: number, y: number) =>
+      data[(x % cells) + (y % cells) * cells];
+    const curve = (x: number) => x * x * (3 - 2 * x);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const i = Math.floor(x / period),
+          j = Math.floor(y / period);
+        const u = curve(x / period - i),
+          v = curve(y / period - j);
+        height[x + y * n] +=
+          ((at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) +
+            (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v) *
+          Math.pow(period / 32, 0.91);
+      }
+  }
+  const h = (x: number, y: number) => height[(x & 255) + (y & 255) * n];
+  const pack = (d: number) => Math.max(0, Math.min(255, 128 + 1280 * d));
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const i = 4 * (x + y * n);
+      bytes[i] = pack(h(x + 1, y) - h(x - 1, y));
+      bytes[i + 1] = pack(h(x, y + 1) - h(x, y - 1));
+      bytes[i + 2] =
+        255 * Math.pow(Math.max(0, 1 - Math.abs(h(x, y) - 1) * 4), 4);
+      bytes[i + 3] = 255;
+    }
+  const t = new T.DataTexture(bytes, n, n);
+  t.magFilter = T.LinearFilter;
+  t.minFilter = T.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.needsUpdate = true;
+  return t;
+}

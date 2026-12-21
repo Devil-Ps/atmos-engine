@@ -1,3 +1,4 @@
+import { glassPanel } from "./glass";
 import * as T from "three";
 import { Batch, type Point } from "../engine/batch";
 const ivory = "#e6d8ba",
@@ -16,7 +17,10 @@ const plaster = 1,
   glass = 5,
   lamp = 6,
   print = 7,
-  wood = 8;
+  wood = 8,
+  skylight = 9,
+  gilt = 10,
+  grate = 11;
 const PI = Math.PI;
 export function hall() {
   const b = new Batch(),
@@ -30,8 +34,9 @@ export function hall() {
     box([s * 5.7, 0.03, 0], [0.28, 0.06, 28.4], ivory, tile);
     box([0, 0.03, s * 14.1], [11.2, 0.06, 0.3], ivory, tile);
     box([s * 6.12, 0.003, 0], [0.16, 0.01, 28.5], deep, 4);
-    for (let z = -14; z <= 14; z += 0.085)
-      box([s * 6.12, 0.011, z], [0.18, 0.012, 0.033], steel, 4);
+    box([s * 6.12, 0.011, 0], [0.18, 0.012, 28.1], steel, grate);
+    box([s * 5.885, 0.006, 0], [0.062, 0.01, 28.4], brass, gilt);
+    box([0, 0.006, s * 14.37], [11.86, 0.01, 0.062], brass, gilt);
     for (const x of [-8.99, 8.99]) {
       box([x, 1, s * 9], [0.18, 2, 18], blue, tile);
     }
@@ -70,10 +75,21 @@ export function hall() {
       box([x, 7.5, s * 17.83], [1.51, 1.27, 0.12], deep, 8);
   }
   box([0, 9.17, 0], [18, 0.34, 36], paint, plaster);
-  for (let x = -8; x <= 8; x += 1.5) box([x, 8.9, 0], [0.12, 0.24, 36], steel);
+  for (const s of [-1, 1]) {
+    for (let x = 4.8; x <= 8; x += 1.2)
+      box([s * x, 8.9, 0], [0.12, 0.24, 36], steel);
+    box([s * 4, 8.65, 0], [0.38, 0.55, 36], deep);
+    box([s * 4, 8.35, 0], [0.49, 0.08, 36], brass, gilt);
+    box([s * 4, 8.45, 0], [0.56, 0.044, 36], brass, gilt);
+  }
   box([9, 5.5, 0], [0.22, 7, 36], ivory, plaster);
   // Arcade and sun-facing windows
   for (let z = -15; z <= 15; z += 6) {
+    box([0, 8.81, z], [7.76, 0.1, 5.86], ivory, skylight);
+    for (const s of [-1, 1]) {
+      box([0, 8.705, z + s * 2.85], [7.8, 0.085, 0.08], brass, gilt);
+      box([s * 3.71, 8.705, z], [0.07, 0.085, 5.7], brass, gilt);
+    }
     box([-9, 5.5, z], [0.09, 7, 6], ivory, glass);
     for (const s of [-1, 1]) {
       let x = s * 8.77;
@@ -96,7 +112,7 @@ export function hall() {
         [0, PI / 2, 0],
       );
       b.add(
-        new T.TorusGeometry(2.25, 0.117, 8, 40, PI),
+        new T.TorusGeometry(2.25, 0.117, 6, 32, PI),
         [x - s * 0.24, 5.9, z],
         paint,
         0,
@@ -104,6 +120,16 @@ export function hall() {
       );
       for (const dz of [-2.25, 2.25])
         box([x - s * 0.24, 4, z + dz], [0.18, 3.83, 0.18], paint);
+      b.add(
+        new T.TorusGeometry(2.24, 0.044, 5, 32, PI),
+        [x - s * 0.353, 5.9, z],
+        brass,
+        gilt,
+        [0, PI / 2, 0],
+      );
+      for (const dz of [-2.24, 2.24])
+        box([x - s * 0.353, 4, z + dz], [0.07, 3.82, 0.075], brass, gilt);
+      box([x - s * 0.14, 2.005, z], [0.34, 0.046, 5.39], brass, gilt);
       if (s === -1) {
         for (let i = -3; i <= 3; i++) {
           let u = i * 0.5625,
@@ -128,8 +154,27 @@ export function hall() {
         box([8.86, 4, z], [0.04, 3.7, 4.4], blue, tile);
         for (let i = -2; i <= 2; i++)
           box([8.81, 4, z + i * 0.84], [0.06, 3.7, 0.076], deep);
-        for (let i = 0; i < 12; i++)
-          box([8.8, 3.35 + i * 0.18, z], [0.1, 0.08, 4.35], steel);
+        for (let i = -4; i <= 4; i++) {
+          const length = 2.04 - Math.abs(i) * 0.078;
+          const theta = i * 0.324;
+          bar(
+            [8.69, 5.9, z],
+            [
+              8.69,
+              5.9 + length * Math.cos(theta),
+              z + length * Math.sin(theta),
+            ],
+            0.034,
+            brass,
+            gilt,
+            5,
+          );
+        }
+        bar([8.78, 5.9, z], [8.62, 5.9, z], 0.46, brass, gilt, 20);
+        bar([8.62, 5.9, z], [8.6, 5.9, z], 0.37, deep, metal, 20);
+        box([8.72, 5.81, z], [0.15, 0.13, 4.52], brass, gilt);
+        for (let i = 0; i < 4; i++)
+          box([8.8, 2.55 + i * 0.99, z], [0.12, 0.036, 4.37], brass, gilt);
       }
       // benches, anchors and wall lamps
       for (let j = 0; j < 3; j++) {
@@ -150,12 +195,12 @@ export function hall() {
     for (const x of [-5.9, 0, 5.9]) {
       bar([x, 8.89, z], [x, 6.8, z], 0.018, black);
       b.add(
-        new T.CylinderGeometry(0.09, 0.38, 0.29, 24),
+        new T.CylinderGeometry(0.09, 0.38, 0.29, 14),
         [x, 6.7, z],
         steel,
         metal,
       );
-      bar([x, 6.55, z], [x, 6.51, z], 0.34, ivory, lamp, 24);
+      bar([x, 6.55, z], [x, 6.51, z], 0.34, ivory, lamp, 14);
     }
   }
   // Cast-iron lattice trusses, columns and pipe runs
@@ -186,14 +231,14 @@ export function hall() {
     [-7.9, 11.83],
     [7.9, 0],
   ]) {
-    b.add(new T.TorusGeometry(0.44, 0.097, 12, 48), [x, 1.47, z], red, 0, [
+    b.add(new T.TorusGeometry(0.44, 0.097, 8, 32), [x, 1.47, z], red, 0, [
       0,
       PI / 2,
       0,
     ]);
     for (let i = 0; i < 4; i++)
       b.add(
-        new T.TorusGeometry(0.44, 0.099, 12, 7, 0.35).rotateZ(
+        new T.TorusGeometry(0.44, 0.099, 7, 5, 0.35).rotateZ(
           (PI / 2) * i - 0.175,
         ),
         [x, 1.47, z],
@@ -223,9 +268,9 @@ export function hall() {
           new T.CatmullRomCurve3(
             pts.map(([x, y, u]) => new T.Vector3(s * x, y, u)),
           ),
-          30,
+          21,
           0.037,
-          10,
+          8,
           false,
         ),
         [0, 0, 0],
@@ -276,6 +321,7 @@ export function hall() {
         new T.Float32BufferAttribute([0, 1, 0.5, 0, 1, 1], 2),
       );
       g.computeVertexNormals();
+      g.setIndex([0, 1, 2, 2, 1, 0]);
       b.add(g, [0, 0, 0], [red, ivory, blue, ivory][(i + 16) % 4]);
     }
   }
@@ -295,6 +341,7 @@ export function midi() {
   return {
     geometry: hall(),
     map: new T.CanvasTexture(label),
+    glass: glassPanel(),
     field: {
       url: import.meta.env.BASE_URL + "midi.rgb",
       size: [19, 10, 37] as Point,

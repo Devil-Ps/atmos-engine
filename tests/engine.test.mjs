@@ -38,6 +38,18 @@ test(
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
+    // Observe actual WebGL draws: reduced resolution while panning must be
+    // followed by a full-resolution cache refresh, even with animation off.
+    await page.addInitScript(() => {
+      window.passWidths = [];
+      const proto = WebGL2RenderingContext.prototype;
+      const draw = proto.drawElements;
+      proto.drawElements = function (...args) {
+        if (args[1] > 10000)
+          window.passWidths.push(this.getParameter(this.VIEWPORT)[2]);
+        return draw.apply(this, args);
+      };
+    });
     await page.goto("http://127.0.0.1:4175");
     await page.locator("#loading").waitFor({ state: "hidden" });
     const capture = async (name) => {
@@ -59,6 +71,14 @@ test(
     assert.equal(await page.textContent("#counter"), "02");
     const second = await capture("windows");
     assert.ok(!first.equals(second));
+    await page.evaluate(() => (window.passWidths.length = 0));
+    await page.mouse.move(270, 450);
+    await page.mouse.down();
+    await page.mouse.move(232, 451);
+    await page.mouse.up();
+    await page.waitForFunction(
+      () => window.passWidths.includes(308) && window.passWidths.at(-1) === 390,
+    );
     await page.tap("#tune");
     await page.selectOption("#quality", "eco");
     await page.locator("#gi").uncheck();
@@ -88,7 +108,26 @@ test(
     await page.waitForFunction(() =>
       document.querySelector("#stats").textContent.includes("FPS"),
     );
+    assert.match(await page.textContent("#stats"), /P95 [0-9.]+ ms/);
     await page.locator("#motion").uncheck();
+    await page.tap("#close");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.waitForFunction(
+      () => document.querySelector("canvas").width === 320,
+    );
+    const buttons = await page
+      .locator("footer button")
+      .evaluateAll((list) =>
+        list.map((b) => b.getBoundingClientRect().toJSON()),
+      );
+    assert.ok(
+      buttons.every(
+        (b) => b.width >= 44 && b.height >= 44 && b.left >= 0 && b.right <= 320,
+      ),
+    );
+    assert.ok(buttons[1].right < buttons[2].left);
+    await capture("compact");
+
     assert.deepEqual(errors, []);
   },
 );

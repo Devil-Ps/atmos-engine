@@ -479,3 +479,29 @@ output {
     display: none;
   }
 }
+#stats {
+  white-space: pre-line;
+  line-height: 1.65;
+}
+@media (pointer: coarse) {
+  .round,
+  .views .round {
+    width: 44px;
+    height: 44px;
+  }
+  label {
+    min-height: 46px;
+  }
+  #joystick {
+    left: max(var(--pad), env(safe-area-inset-left));
+  }
+  aside {
+    right: max(var(--pad), env(safe-area-inset-right));
+  }
+}
+@media (pointer: coarse) {
+  #walk, #close {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
