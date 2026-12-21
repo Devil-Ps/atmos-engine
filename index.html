@@ -9,9 +9,9 @@
     <link rel="icon" href="data:," />
     <title>Bains du Midi — Atmos</title>
     <meta name="theme-color" content="#102626" />
-    <script type="module" crossorigin src="./assets/index-9-KCjvtO.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/three-CnRYHg4j.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-DmvQB-UE.css">
+    <script type="module" crossorigin src="./assets/index-3T0plich.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-DkdgRyYG.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-Bh8J_k1k.css">
   </head>
   <body>
     <canvas id="view" aria-label="泳馆三维全景，拖动环顾"></canvas>
@@ -65,6 +65,10 @@
       <div class="panelTitle">
         画面设置 <button id="close" aria-label="关闭设置">×</button>
       </div>
+      <details id="studio">
+        <summary>美术编辑器</summary>
+        <div id="controls"></div>
+      </details>
       <label
         >画质<select id="quality">
           <option value="auto">自适应</option>
@@ -81,6 +85,7 @@
           step=".01"
           value="1.02"
       /></label>
+      <label>自动细节 LOD<input id="lod" type="checkbox" checked /></label>
       <label>高光泛光<input id="bloom" type="checkbox" checked /></label>
       <label>漫反射补光<input id="gi" type="checkbox" checked /></label>
       <label>表面磨损<input id="weather" type="checkbox" checked /></label>
@@ -94,6 +99,7 @@
       <label>水体折射<input id="refraction" type="checkbox" checked /></label>
       <label>水波与浮尘<input id="motion" type="checkbox" checked /></label>
       <div id="hdr"></div>
+      <div id="detail"></div>
       <output id="stats">正在采样…</output>
     </aside>
     <footer>

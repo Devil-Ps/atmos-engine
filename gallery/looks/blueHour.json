@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "materials": {},
+  "weather": 1,
+  "wetness": 1,
+  "relief": 1,
+  "roughness": 0,
+  "sunPower": 0.86,
+  "warmth": -0.8,
+  "ambient": 0.86,
+  "bounceStrength": 0.29,
+  "fogDensity": 0.007,
+  "air": 0.23,
+  "ev": 0.79,
+  "bloom": 0.16,
+  "saturation": 1.12,
+  "contrast": 1.04
+}
