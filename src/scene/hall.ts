@@ -20,7 +20,8 @@ const plaster = 1,
   wood = 8,
   skylight = 9,
   gilt = 10,
-  grate = 11;
+  grate = 11,
+  ring = 12;
 const PI = Math.PI;
 export function hall() {
   const b = new Batch(),
@@ -138,6 +139,7 @@ export function hall() {
             [-8.81, 2.1 + h / 2, z + u],
             [0.105, h, i % 2 ? 0.032 : 0.065],
             steel,
+            metal,
           );
         }
         for (let y = 2.85; y < 8.1; y += 0.76)
@@ -149,6 +151,7 @@ export function hall() {
               2 * Math.sqrt(2.25 ** 2 - Math.max(0, y - 5.9) ** 2),
             ],
             steel,
+            metal,
           );
       } else {
         box([8.86, 4, z], [0.04, 3.7, 4.4], blue, tile);
@@ -217,7 +220,13 @@ export function hall() {
       box([0, y, z], [16.5, 0.155, 0.18], steel, metal);
     for (let j = 0; j < 20; j++) {
       const x = -8 + j * 0.8;
-      bar([x, 7.51 + (j % 2), z], [x + 0.8, 8.51 - (j % 2), z], 0.043, steel);
+      bar(
+        [x, 7.51 + (j % 2), z],
+        [x + 0.8, 8.51 - (j % 2), z],
+        0.043,
+        steel,
+        metal,
+      );
       if (j % 2 === 0) box([x, 8.04, z], [0.067, 1, 0.07], steel);
     }
   }
@@ -231,21 +240,38 @@ export function hall() {
     [-7.9, 11.83],
     [7.9, 0],
   ]) {
-    b.add(new T.TorusGeometry(0.44, 0.097, 8, 32), [x, 1.47, z], red, 0, [
+    // Reflective tape shares the buoy's UVs to avoid intersecting white shells.
+    b.add(new T.TorusGeometry(0.44, 0.097, 8, 32), [x, 1.47, z], red, ring, [
       0,
       PI / 2,
       0,
     ]);
-    for (let i = 0; i < 4; i++)
-      b.add(
-        new T.TorusGeometry(0.44, 0.099, 7, 5, 0.35).rotateZ(
-          (PI / 2) * i - 0.175,
+    const rope: T.Vector3[] = [];
+    for (let i = 0; i < 32; i++) {
+      const theta = (2 * PI * i) / 32,
+        loose = Math.sin(2 * theta) ** 2;
+      const r = 0.531 + 0.078 * loose;
+      rope.push(
+        new T.Vector3(
+          -Math.sign(x) * 0.019,
+          r * Math.sin(theta) - loose * 0.037,
+          r * Math.cos(theta),
         ),
-        [x, 1.47, z],
-        ivory,
-        0,
-        [0, PI / 2, 0],
       );
+    }
+    b.add(
+      new T.TubeGeometry(
+        new T.CatmullRomCurve3(rope, true),
+        32,
+        0.012,
+        4,
+        true,
+      ),
+      [x, 1.47, z],
+      ivory,
+    );
+    box([x + Math.sign(x) * 0.062, 1.85, z], [0.15, 0.26, 0.11], steel, metal);
+    box([x, 1.8, z], [0.25, 0.035, 0.11], steel, metal);
   }
   // Pool ladders
   for (const [s, z] of [
@@ -340,6 +366,11 @@ export function midi() {
   for (const y of [39, 226]) c.fillRect(135, y, 1266, 5);
   return {
     geometry: hall(),
+    maps: {
+      age: import.meta.env.BASE_URL + "materials/age.webp",
+      relief: import.meta.env.BASE_URL + "materials/relief.webp",
+      visibility: import.meta.env.BASE_URL + "midi.visibility",
+    },
     map: new T.CanvasTexture(label),
     glass: glassPanel(),
     field: {
@@ -357,6 +388,7 @@ export const views: import("../engine/navigation").View[] = [
   { name: "拱窗", eye: [6.83, 1.64, 9.8], target: [-6.8, 3.4, 0.1] },
   { name: "浅水端", eye: [1.35, 1.42, -15.8], target: [-1, 1.96, 3] },
   { name: "长廊", eye: [-6.88, 1.62, -11.2], target: [-4.2, 1.85, 1] },
+  { name: "窗下", eye: [-6.53, 1.24, 13.77], target: [-8.78, 1.5, 10.88] },
 ];
 export function walkable(p: T.Vector3) {
   const x = Math.abs(p.x),

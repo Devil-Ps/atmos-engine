@@ -32,6 +32,11 @@ V trace(V p,V d){
   double t=std::min(tx,std::min(ty,tz));
   V n=t==tx?V{d.x>0?-1.:1.,0,0}:t==ty?V{0,d.y>0?-1.:1.,0}:V{0,0,d.z>0?-1.:1.};
   p=p+d*t;
+  // Diffuse daylight from the six frosted skylights. Match the frame gaps.
+  if(n.y==-1 && std::abs(p.x)<3.71 && std::abs(std::fmod(p.z+18.,6.)-3.)<2.85){
+   if(bounce>0)sum=sum+throughput*V{.74,1.12,1.20};
+   break;
+  }
   if(n.x==1 && glazing(p)){
    if(bounce>0)sum=sum+throughput*V{1.7,2.05,2.25};
    break;
@@ -48,7 +53,7 @@ V trace(V p,V d){
  return sum;
 }
 int main(){
- constexpr int X=19,Y=10,Z=37,N=1024;
+ constexpr int X=19,Y=10,Z=37,N=2048;
  std::ofstream out("public/midi.rgb",std::ios::binary);
  for(int z=0;z<Z;z++)for(int y=0;y<Y;y++)for(int x=0;x<X;x++){
   V p{(x-9)*.97,.25+y*8.5/9.,(z-18)*.985},s{};

@@ -3,3 +3,4 @@ dist/
 tools/bake
 test-results/
 .env*
+tools/contact

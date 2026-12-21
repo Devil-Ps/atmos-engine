@@ -79,6 +79,12 @@
           value="1.02"
       /></label>
       <label>漫反射补光<input id="gi" type="checkbox" checked /></label>
+      <label>表面磨损<input id="weather" type="checkbox" checked /></label>
+      <label>接触阴影<input id="occlusion" type="checkbox" checked /></label>
+      <label
+        ><span id="aa-label">边缘抗锯齿</span
+        ><input id="aa" type="checkbox" checked
+      /></label>
       <label>体积光<input id="air" type="checkbox" checked /></label>
       <label>水面反射<input id="reflections" type="checkbox" checked /></label>
       <label>水波与浮尘<input id="motion" type="checkbox" checked /></label>
@@ -95,7 +101,8 @@
           <button class="round" id="next" aria-label="下个视角">
             <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
           </button>
-          <span id="counter">01</span><span class="track"><span></span></span>04
+          <span id="counter">01</span><span class="track"><span></span></span
+          ><span id="count"></span>
           <span id="caption" aria-live="polite">池畔</span>
         </div>
       </section>

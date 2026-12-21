@@ -1,12 +1,22 @@
+import { poolScissor } from "./reflection";
+import { resolveArchitecture } from "./antialias";
 import { FrameWindow } from "./performance";
 import { sunlightDust } from "./dust";
 import * as T from "three";
 import { vertex, surface, water, atmosphere, copyScreen } from "./shaders";
-import { grain, probes, sunDepth, rippleAtlas } from "./textures";
+import {
+  grain,
+  probes,
+  sunDepth,
+  rippleAtlas,
+  packedTexture,
+  visibility,
+} from "./textures";
 import type { Point } from "./batch";
 export interface Space {
   geometry: T.BufferGeometry;
   map: T.Texture;
+  maps: { age: string; relief: string; visibility: string };
   glass: T.Texture;
   field: { url: string; size: Point; extent: Point };
   sun: Point;
@@ -15,7 +25,12 @@ export interface Space {
 export type Quality = "auto" | "eco" | "high";
 export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   const small = matchMedia("(pointer: coarse)").matches || innerWidth < 700;
-  const field = await probes(space.field.url, space.field.size);
+  const [field, relief, age, contact] = await Promise.all([
+    probes(space.field.url, space.field.size),
+    packedTexture(space.maps.relief),
+    packedTexture(space.maps.age),
+    visibility(space.maps.visibility),
+  ]);
   const renderer = new T.WebGLRenderer({
     canvas,
     powerPreference: "high-performance",
@@ -31,6 +46,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   const room = new T.Mesh(space.geometry, new T.ShaderMaterial());
   const size = small ? 1536 : 3072;
   const shadow = sunDepth(renderer, room, light, size);
+  const boundReflection = poolScissor(space.pool);
   const mirror = new T.WebGLRenderTarget(1, 1);
   // Cache the dry architecture with depth so railings still occlude water.
   const frozen = new T.WebGLRenderTarget(1, 1, {
@@ -38,6 +54,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     samples: small ? 0 : 2,
   });
   const scatter = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const resolved = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const screen = new T.Scene();
   const viewScale = { value: new T.Vector2(1, 1) };
   const copy = new T.Mesh(
@@ -61,6 +78,13 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   const u = {
     viewScale,
     mirrorScale: { value: new T.Vector2(1, 1) },
+    ageMap: { value: age },
+    reliefMap: { value: relief },
+    openSky: { value: contact },
+    weather: { value: 1 },
+    occlusion: { value: 1 },
+    fine: { value: 1 },
+    aa: { value: 1 },
     panel: { value: space.glass },
     basin: {
       value: new T.Vector3(
@@ -92,6 +116,31 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     resolution: { value: new T.Vector2() },
     mirror: { value: mirror.texture },
   };
+  // A single edge resolve when the view settles, not every water frame.
+  const edge = new T.Mesh(
+    copy.geometry,
+    new T.ShaderMaterial({
+      uniforms: {
+        image: { value: frozen.texture },
+        resolution: u.resolution,
+        scatterMap: u.scatterMap,
+      },
+      vertexShader: copy.material.vertexShader,
+      fragmentShader: resolveArchitecture,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  edge.frustumCulled = false;
+  const cached = new T.ShaderMaterial({
+    uniforms: { image: { value: resolved.texture } },
+    vertexShader: copy.material.vertexShader,
+    fragmentShader:
+      "varying vec2 st;uniform sampler2D image;void main(){gl_FragColor=texture2D(image,st);}",
+    depthTest: false,
+    depthWrite: false,
+  });
+  const direct = copy.material;
   const veil = new T.Mesh(
     copy.geometry,
     new T.ShaderMaterial({
@@ -226,7 +275,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
         frozen.viewport.w / frozen.height,
       );
     }
-    if (u.reflections.value && redraw) {
+    u.fine.value = settling || quality === "eco" ? 0 : 1;
+    if (redraw) pool.visible = boundReflection(camera, mirror);
+    if (pool.visible && u.reflections.value && redraw) {
       mirrorCam.copy(camera);
       mirrorCam.position.y = pool.position.y * 2 - camera.position.y;
       camera.getWorldDirection(dir);
@@ -247,6 +298,13 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       );
       renderer.setRenderTarget(scatter);
       renderer.render(veil, camera);
+      const filter = u.aa.value > 0 && !settling && quality !== "eco";
+      if (filter) {
+        resolved.setSize(canvas.width, canvas.height);
+        renderer.setRenderTarget(resolved);
+        renderer.render(edge, camera);
+      }
+      copy.material = filter ? cached : direct;
       renderer.setRenderTarget(null);
     }
     dust.visible = quality !== "eco" && u.air.value > 0;
@@ -285,6 +343,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       stats.reset();
       requestedScale = 1;
       quality = q;
+      if (q === "eco") resolved.setSize(1, 1);
       scale = 1;
       resize();
     },
@@ -295,6 +354,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       for (const r of [
         shadow.target,
         mirror,
+        age,
+        relief,
+        contact,
         frozen,
         dust.geometry,
         dust.material,
@@ -303,7 +365,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
         u.slopes.value,
         space.glass,
         copy.geometry,
-        copy.material,
+        resolved,
+        edge.material,
+        cached,
+        direct,
         room.material,
         pool.material,
         pool.geometry,

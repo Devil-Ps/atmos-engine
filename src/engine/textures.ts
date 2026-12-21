@@ -38,6 +38,9 @@ export function sunDepth(
   const target = new T.WebGLRenderTarget(side, side, {
     depthTexture: new T.DepthTexture(side, side),
   });
+  target.depthTexture!.compareFunction = T.LessEqualCompare;
+  target.depthTexture!.minFilter = target.depthTexture!.magFilter =
+    T.LinearFilter;
   const material = new T.ShaderMaterial({
     side: T.DoubleSide,
     vertexShader: `attribute vec4 surface;varying float kind;
@@ -105,4 +108,32 @@ export function rippleAtlas() {
   t.wrapS = t.wrapT = T.RepeatWrapping;
   t.needsUpdate = true;
   return t;
+}
+
+// Packed maps are straight numerical data. Never apply sRGB conversion here.
+export async function packedTexture(url: string) {
+  const map = await new T.TextureLoader().loadAsync(url);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.minFilter = T.LinearMipMapLinearFilter;
+  map.colorSpace = T.NoColorSpace;
+  return map;
+}
+export async function visibility(url: string) {
+  let bytes = new Uint8Array([255]);
+  let size: [number, number, number] = [1, 1, 1];
+  // Old Safari versions without gzip streams retain analytical contact shadows.
+  if (typeof DecompressionStream !== "undefined") {
+    const response = await fetch(url);
+    if (!response.ok || !response.body) throw new Error("无法读取遮蔽场");
+    const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
+    const data = await new Response(stream).arrayBuffer();
+    if (data.byteLength !== 128 * 64 * 256) throw new Error("遮蔽场尺寸错误");
+    bytes = new Uint8Array(data);
+    size = [128, 64, 256];
+  }
+  const map = new T.Data3DTexture(bytes, ...size);
+  map.format = T.RedFormat;
+  map.minFilter = map.magFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  return map;
 }

@@ -28,6 +28,8 @@ async function init() {
     $("#caption").textContent = name;
     $(".track span").style.width = ((index + 1) / views.length) * 100 + "%";
   }
+  $("#count").textContent = String(views.length).padStart(2, "0");
+  switchView(0);
   $("#prev").onclick = () => switchView(-1);
   $("#next").onclick = () => switchView(1);
   function togglePanel(open: boolean) {
@@ -37,7 +39,15 @@ async function init() {
   $("#tune").onclick = () => togglePanel(panel.hidden);
   $("#close").onclick = () => togglePanel(false);
   canvas.addEventListener("pointerdown", () => togglePanel(false));
-  for (const id of ["ev", "air", "gi", "reflections"] as const) {
+  for (const id of [
+    "ev",
+    "air",
+    "gi",
+    "reflections",
+    "weather",
+    "occlusion",
+    "aa",
+  ] as const) {
     const el = input(id);
     el.oninput = () => {
       engine.u[id].value =
@@ -52,7 +62,11 @@ async function init() {
     };
   }
   input("quality").onchange = () => {
-    engine.setQuality(input("quality").value as Quality);
+    const quality = input("quality").value as Quality;
+    input("aa").disabled = quality === "eco";
+    $("#aa-label").textContent =
+      quality === "eco" ? "抗锯齿（节能档关闭）" : "边缘抗锯齿";
+    engine.setQuality(quality);
     dirty = true;
   };
   $("#audio").onclick = async () => {

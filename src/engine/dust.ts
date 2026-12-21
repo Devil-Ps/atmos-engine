@@ -26,13 +26,13 @@ export function sunlightDust(
     uniform float time,air;
     uniform vec2 resolution;
     uniform mat4 sunMatrix;
-    uniform sampler2D depthMap;
+    uniform highp sampler2DShadow depthMap;
     varying float brightness;
     void main(){
       float phase=position.x*6.5+position.z*19.7;
       vec3 p=position+vec3(.18*sin(time*.25+phase),.36*cos(time*.18+phase),.19*sin(phase+time*.19));
       vec3 light=(sunMatrix*vec4(p,1.)).xyz*.5+.5;
-      float lit=step(light.z,texture2D(depthMap,light.xy).r);
+      float lit=texture(depthMap,light);
       vec4 view=modelViewMatrix*vec4(p,1.);
       gl_Position=projectionMatrix*view;
       gl_PointSize=clamp(resolution.y*.008/max(1.,-view.z),1.15,5.);
