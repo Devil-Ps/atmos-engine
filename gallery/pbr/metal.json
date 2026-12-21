@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "metal",
+  "material": {
+    "color": "#bdc4c6",
+    "roughness": 0.25,
+    "metalness": 0.97,
+    "scale": 0.7,
+    "relief": 0.36,
+    "wetness": 0,
+    "coverage": 0,
+    "coat": 0.07,
+    "coatRoughness": 0.11,
+    "transmission": 0,
+    "ior": 1.5,
+    "weathering": 0.13
+  }
+}

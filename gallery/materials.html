@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Atmos · PBR 材质工作台</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="materials.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <svg
+          viewBox="0 0 32 32"
+          width="30"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.8"
+          aria-hidden="true"
+        >
+          <path
+            d="M3 27V16a13 13 0 0126 0v11M9 27V16a7 7 0 0114 0v11M15 27V16a1 1 0 012 0v11"
+          />
+        </svg>
+        <strong>ATMOS</strong><span>材质工作台</span>
+        <select id="sky" aria-label="环境光">
+          <option value="afternoon">晴朗午后</option>
+          <option value="dawn">破晓</option>
+          <option value="coast">正午</option>
+          <option value="marine">阴天</option>
+          <option value="sunset">日落</option>
+          <option value="twilight">暮色</option>
+          <option value="night">夜间</option>
+        </select>
+        <select id="quality" aria-label="画质">
+          <option value="auto">自适应</option>
+          <option value="high">高清</option>
+          <option value="eco">节能</option>
+        </select>
+      </header>
+      <section>
+        <canvas
+          id="viewport"
+          aria-label="材质预览，拖动旋转，双指或滚轮缩放"
+        ></canvas>
+        <nav id="cameras" aria-label="视角">
+          <button id="wide">全景</button><button id="macro">近景</button
+          ><button id="aerial">鸟瞰</button>
+        </nav>
+        <div id="loadState" role="status">正在加载材质…</div>
+        <button id="edit" aria-expanded="false" aria-controls="inspector">
+          调参数
+        </button>
+        <small>拖动旋转　·　滚轮或双指缩放</small>
+      </section>
+      <footer id="strip" aria-label="材质库"></footer>
+    </main>
+    <aside id="inspector">
+      <h1>
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="1.6"
+          fill="none"
+        >
+          <path d="M2 6h4m4 0h12M2 12h12m4 0h4M2 18h6m4 0h10" />
+          <circle cx="8" cy="6" r="2" />
+          <circle cx="16" cy="12" r="2" />
+          <circle cx="10" cy="18" r="2" /></svg
+        >材质参数 <b>PBR / 07</b
+        ><button id="close" aria-label="收起参数">×</button>
+      </h1>
+      <div id="editor"></div>
+    </aside>
+    <script type="module" src="./materials.js"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "puddle",
+  "material": {
+    "color": "#32393e",
+    "roughness": 0.52,
+    "metalness": 0,
+    "scale": 1.8,
+    "relief": 0.86,
+    "wetness": 1,
+    "coverage": 0.65,
+    "coat": 0.25,
+    "coatRoughness": 0.075,
+    "transmission": 0,
+    "ior": 1.333,
+    "weathering": 0.41
+  }
+}

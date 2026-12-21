@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "wetAsphalt",
+  "material": {
+    "color": "#47464a",
+    "roughness": 0.73,
+    "metalness": 0,
+    "scale": 1.65,
+    "relief": 1,
+    "wetness": 0.7,
+    "coverage": 0.34,
+    "coat": 0.14,
+    "coatRoughness": 0.19,
+    "transmission": 0,
+    "ior": 1.48,
+    "weathering": 0.72
+  }
+}

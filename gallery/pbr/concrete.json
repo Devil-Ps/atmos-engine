@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "concrete",
+  "material": {
+    "color": "#cbbda8",
+    "roughness": 0.78,
+    "metalness": 0,
+    "scale": 2.25,
+    "relief": 0.86,
+    "wetness": 0.06,
+    "coverage": 0,
+    "coat": 0,
+    "coatRoughness": 0.17,
+    "transmission": 0,
+    "ior": 1.46,
+    "weathering": 0.45
+  }
+}

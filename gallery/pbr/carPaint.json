@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "carPaint",
+  "material": {
+    "color": "#d35029",
+    "roughness": 0.26,
+    "metalness": 0.58,
+    "scale": 0.54,
+    "relief": 0.24,
+    "wetness": 0,
+    "coverage": 0,
+    "coat": 1,
+    "coatRoughness": 0.095,
+    "transmission": 0,
+    "ior": 1.51,
+    "weathering": 0.06
+  }
+}

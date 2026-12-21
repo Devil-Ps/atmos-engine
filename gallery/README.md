@@ -1,10 +1,78 @@
-# Atmos Web3D Kit v0.6
+# Atmos Web3D Kit v0.7
 
 ## 快速开始
 
 打开 [日晷展廊](https://devil-ps.github.io/atmos-engine/gallery/) 查看示例。[下载最新独立包](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip)，内含 Three.js、引擎、材质和一个无需泳池、烘焙文件或框架的示例。将整个目录交给静态服务器即可运行。也可在解压后的目录执行 `python3 -m http.server 3000`，然后打开 http://localhost:3000/ 。直接双击 HTML 会受浏览器本地模块权限限制。
 
 从仓库构建时执行 `npm ci` 和 `npm run build:kit`，输出目录为 `web3d-kit`。执行 `npm run build` 还会把示例同步到 `dist/gallery/`。每次构建都会重新生成产物。请在仓库的 `examples/gallery/` 或你自己的项目中修改示例。
+
+## v0.7 材质工作台
+
+[打开编辑器](https://devil-ps.github.io/atmos-engine/gallery/materials.html) · [鸟瞰](https://devil-ps.github.io/atmos-engine/gallery/materials.html?view=aerial) · [积水近景](https://devil-ps.github.io/atmos-engine/gallery/materials.html?material=puddle)
+
+在独立包的静态服务器打开 `materials.html`。点击下方色样切换材质和近景，再切到全景或鸟瞰查看它在环境里的表现。横向滑动可看全七项。手机点「调参数」展开面板。顶部可切七种环境和三档画质。导入或导出 JSON 时仅操作本地文件，刷新页面前请导出要保留的修改。用「复位」恢复当前材质的初始参数，撤销与重做最多保留 40 步。
+
+只要一个渲染视口时，复制 `atmos.js`、`materials/`、`three-LICENSE.txt`，保留版本化预设时另带 `pbr/`。使用现成界面时再复制 `materials.html`、`materials.js`、`materials.css`、`specimens.js`。生产页面可以完全省略编辑器。下面的模块脚本假定页面有一个设好尺寸和 `touch-action: none` 的 canvas 及一个空的 div#editor。
+
+```js
+import { Batch, SphereGeometry, pbrIds, environments, mountSpace,
+  mountMaterialEditor } from "./atmos.js";
+
+const b = new Batch();
+b.box([0, -0.1, 0], [12, 0.2, 12], "#ffffff", pbrIds.puddle);
+b.add(new SphereGeometry(0.85, 96, 48), [0, 0.85, 0], "#ffffff", pbrIds.carPaint);
+const app = await mountSpace(document.querySelector("canvas"), {
+  geometry: b.finish(),
+  materials: { age: "materials/age.webp", relief: "materials/relief.webp" },
+  pbr: {
+    map: "materials/surface.webp",
+    studio: 0.65,
+    reflection: { width: 12, length: 12, level: 0 },
+  },
+  environment: environments.afternoon,
+  lighting: { room: [12, 6, 12], sun: [-1, 0.48, 0.4], sunPower: 3.2 },
+}, [
+  { name: "近景", eye: [0, 1.3, 3], target: [0, 0.8, 0], orbit: {distance:[1.3,10]} },
+  { name: "鸟瞰", eye: [2, 6, 2], target: [0, 0, 0], orbit: {distance:[2,12]} },
+]);
+
+const editor = mountMaterialEditor(document.querySelector("#editor"), app.pbr,
+  { initial: "carPaint" });
+app.pbr.set("carPaint", { color: "#94251a", coat: 0.96 });
+app.pbr.set("puddle", { coverage: 0.55, wetness: 0.9 });
+// app.show(1)
+// 在组件卸载时依次调用 editor.dispose() 和 app.dispose()
+```
+
+独立包附生成脚本和现成的贴图。需要重新生成时，在安装 Node.js 与 ImageMagick 的环境里，从独立包根目录运行 `node tools/surface-maps.mjs materials/surface.webp`。此操作会覆盖原图。
+
+每个实例有自己的参数。给 `pbr.profile` 传入完整库可更改复位起点。挂载后也可读取整库 `app.pbr.read()`，再用 `app.pbr.replace(profile)` 恢复。单项文件结构为 `{version:1,name,material}`，整库为 `{version:1,surfaces}`。校验会拒绝缺少字段、颜色错误或参数越界的配置。面板接受最大 64 KiB 的 JSON。旧的美术面板和环境面板使用独立格式。
+
+```js
+// 复用美术人员导出的整库或单项
+import { validateMaterial, surfaceNames } from "./atmos.js";
+const preset = await (await fetch("pbr/library.json")).json();
+app.pbr.replace(preset);
+const item = await (await fetch("pbr/metal.json")).json();
+if (item.version === 1 && surfaceNames.includes(item.name))
+  app.pbr.set(item.name, validateMaterial(item.material));
+```
+
+| 材质槽 | 表现和建模约定 |
+| --- | --- |
+| 13 wetAsphalt | 湿润沥青的坑蚀、法线和水膜由打包图驱动。湿润度控制整体变暗，覆盖率控制积水区域。 |
+| 14 puddle | 使用相同湿地模型，预设更光滑的水膜和更高的覆盖率。倒影需配置水平反射面。 |
+| 15 carPaint | 金属底色、细颗粒和透明清漆高光。用光滑顶点法线，曲面保留足够分段。 |
+| 16 glass | 薄玻璃按折射率计算菲涅耳反射，透射率控制透明混合。推荐薄盒。无厚度折射，多层交叉未逐片排序。 |
+| 17 metal | 拉丝、氧化变色与局部粗糙度。金属度影响镜面颜色与漫反射占比。 |
+| 18 concrete | 孔洞、骨料与纵向水渍。调整风化、贴图周期和凹凸强度。 |
+| 19 foliage | 叶脉、逆光透射与枯黄叶尖。UV 的 U 横穿中脉，V 从根部 0 到叶尖 1。使用有轮廓的双面几何，反面独立法线。 |
+
+材质按顶点颜色相乘，白色保留预设原色。每个三角形只使用一个整数编号。每个槽在同一实例中共享一组参数。通用纹理按世界坐标主轴投影，周期单位为米。复杂曲面可能出现投影接缝。只用上述材质和灯带时显式提供 `pbr.map` 就可跳过旧贴图请求。新旧材质混搭时保留两张旧图。不开启 `pbr` 的页面沿用原渲染路径。
+
+`studio` 为附加柔光箱反射的强度，默认 0，户外环境可保持关闭。地面倒影只支持一个以 XZ 原点为中心的水平矩形，尺寸应覆盖湿地。平面顶面须在 level 上下 3.5 厘米内且接近朝上。它与 `pool` 共用一次镜像渲染，二者不能同时配置。省略 reflection 仍有解析天空和地面反射。湿度归零会停用相应湿地倒影。
+
+离线烘焙脚本可以从 `atmos.js` 导入 `pbrAlbedos`，在 `bakeProbes` 的配置中传入 `albedos: pbrAlbedos(profile)`。这是按槽估算的线性漫反射率，未计入每个物件的顶点染色和局部风化。玻璃默认作为透光窗口处理，若自定义 windows 列表请保留 16。材质修改会立即刷新着色与反射，已烘焙的间接光需要按需重烘。
 
 ## 制作下一个页面
 
