@@ -83,7 +83,9 @@ try {
           };
         };
       });
-      await page.goto("http://127.0.0.1:4188/");
+      await page.goto(
+        "http://127.0.0.1:4188/?view=" + (process.env.ATMOS_VIEW || 1),
+      );
       await page.waitForFunction(() => window.ready(), null, { polling: 100 });
       const result = await page.evaluate(async () => {
         const run = window.measure;

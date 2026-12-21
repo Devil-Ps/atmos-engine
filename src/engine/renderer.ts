@@ -1,3 +1,6 @@
+import { createArtController } from "./art";
+import { colorGrade, type Look } from "./hdr";
+import { detailStream, type DetailOptions } from "./lod";
 import { poolScissor } from "./reflection";
 import {
   resolveArchitecture,
@@ -15,6 +18,8 @@ import { createMaterials, type MaterialConfig } from "./materials";
 import type { Point } from "./batch";
 export interface Space {
   geometry: T.BufferGeometry;
+  detail?: DetailOptions | false;
+  look?: Look;
   materials: MaterialConfig;
   lighting: LightingConfig;
   pool?: {
@@ -47,10 +52,20 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     createLighting(renderer, room, space.lighting, small ? 1536 : 3072),
     createMaterials(space.materials),
   ]);
+  const primary =
+    space.detail === false
+      ? undefined
+      : detailStream(space.geometry, space.detail);
+  const secondary =
+    space.pool && space.detail !== false
+      ? detailStream(space.geometry, space.detail)
+      : undefined;
+  if (primary) room.geometry = primary.geometry;
   const temporal = new TemporalHistory();
   const floatColor =
     renderer.extensions.has("EXT_color_buffer_float") ||
     renderer.extensions.has("EXT_color_buffer_half_float");
+  const grade = colorGrade(space.look);
   const packedLight = { value: 1 };
   const boundReflection = poolScissor(basin);
   const mirror = new T.WebGLRenderTarget(1, 1);
@@ -68,6 +83,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       uniforms: {
         viewScale,
         packedLight,
+        ...grade.uniforms,
         ev: lighting.uniforms.ev,
         image: { value: frozen.texture },
         scatterMap: { value: scatter.texture },
@@ -101,6 +117,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     sunOnPool: { value: sunOnPool.texture },
     viewScale,
     mirrorScale: { value: new T.Vector2(1, 1) },
+    ...grade.uniforms,
     ...lighting.uniforms,
     ...materials.uniforms,
     packedLight,
@@ -136,6 +153,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
         image: { value: frozen.texture },
         ...temporal.uniforms,
         packedLight,
+        ...grade.uniforms,
         ev: u.ev,
         backdropDepth: u.backdropDepth,
         resolution: u.resolution,
@@ -214,10 +232,17 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     frame = 0,
     paused = false;
   let settling = false;
+  let useDetail = !!primary;
   function resize() {
     temporal.reset();
     const useFloat =
       floatColor && quality !== "eco" && (!small || quality === "high");
+    const anisotropy = Math.min(
+      renderer.capabilities.getMaxAnisotropy() || 1,
+      quality === "eco" ? 1 : quality === "high" ? 8 : small ? 2 : 4,
+      space.materials.anisotropy ?? 8,
+    );
+    materials.filter(anisotropy);
     const lightWater = quality === "eco" || (small && quality !== "high");
     if (lightWater !== !!pool.material.defines.LIGHT_WATER) {
       pool.material.defines.LIGHT_WATER = lightWater;
@@ -284,7 +309,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     paused = true;
   }
   function restore() {
+    room.geometry = space.geometry;
     lighting.restore();
+    if (primary) room.geometry = primary.geometry;
     bakePool();
     temporal.reset();
     frame = 0;
@@ -328,6 +355,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     }
     u.fine.value = settling || quality === "eco" ? 0 : 1;
     if (redraw) pool.visible = !!space.pool && boundReflection(camera, mirror);
+    const budget =
+      (space.detail ? space.detail.errorPixels : undefined) ??
+      (quality === "high" ? 0.45 : quality === "eco" ? 1 : 0.72);
+    if (redraw) primary?.update(camera, canvas.height, budget, useDetail);
     if (pool.visible && u.reflections.value && redraw) {
       mirrorCam.copy(camera);
       mirrorCam.position.y = pool.position.y * 2 - camera.position.y;
@@ -335,8 +366,13 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       dir.y *= -1;
       mirrorCam.lookAt(dir.add(mirrorCam.position));
       u.clipWater.value = pool.position.y;
+      if (secondary) {
+        secondary.update(mirrorCam, mirror.height, budget, useDetail);
+        room.geometry = secondary.geometry;
+      }
       renderer.setRenderTarget(mirror);
       renderer.render(scene, mirrorCam);
+      room.geometry = primary?.geometry ?? space.geometry;
       renderer.setRenderTarget(null);
       u.clipWater.value = -100;
     }
@@ -396,6 +432,27 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     camera,
     u,
     render,
+    art: createArtController(u, () => {
+      frame = 0;
+      temporal.reset();
+    }),
+    setLook(look: Look) {
+      grade.apply(look);
+      frame = 0;
+      temporal.reset();
+    },
+    setDetail(enabled: boolean) {
+      useDetail = enabled;
+      frame = 0;
+      temporal.reset();
+    },
+    get details() {
+      return {
+        primary: primary?.stats,
+        reflection:
+          pool.visible && u.reflections.value ? secondary?.stats : undefined,
+      };
+    },
     get hdrFormat() {
       return packedLight.value ? "HDR · 8 位压缩" : "HDR · 16 位浮点";
     },
@@ -415,6 +472,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     },
     dispose() {
       observer.disconnect();
+      primary?.dispose();
+      secondary?.dispose();
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", restore);
       for (const r of [

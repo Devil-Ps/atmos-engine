@@ -1,4 +1,16 @@
+export {
+  presets,
+  validateProfile,
+  type ArtController,
+  type ArtProfile,
+  type FinishStyle,
+} from "./art";
+export { mountArtEditor } from "./editor";
+import type { Look } from "./hdr";
+export { type Look } from "./hdr";
 // Public entry for the standalone browser bundle and for TypeScript consumers.
+export { OrbitRig, type OrbitOptions } from "./orbit";
+export { type DetailLevel, type DetailOptions } from "./lod";
 export { Batch, type Point } from "./batch";
 export { TorusGeometry, SphereGeometry, CylinderGeometry } from "three";
 export { finishes, createMaterials, type MaterialConfig } from "./materials";
@@ -18,38 +30,78 @@ export async function mountSpace(
   if (!views.length) throw Error("Provide at least one camera view");
   const engine = await createRenderer(canvas, space);
   if (quality !== "auto") engine.setQuality(quality);
-  const nav = navigation(engine.camera, canvas, views, () => false);
+  // Stop scheduling frames after accumulation. A new input or resize wakes
+  // the instance; multiple canvases outside the viewport remain dormant.
   let dirty = true,
-    raf = 0;
-  const refresh = () => {
-    dirty = true;
-  };
-  document.addEventListener("visibilitychange", refresh);
-  function frame() {
-    if (!document.hidden) {
-      const changed = nav.step(0);
-      if (dirty || changed || engine.needsRedraw) {
-        engine.render(0, dirty || changed, !dirty && changed);
-        dirty = false;
-      }
-    }
-    raf = requestAnimationFrame(frame);
+    raf = 0,
+    visible = true,
+    disposed = false,
+    last = performance.now();
+  function wake() {
+    if (!disposed && !raf && visible && !document.hidden)
+      raf = requestAnimationFrame(frame);
   }
-  frame();
+  function refresh() {
+    dirty = true;
+    wake();
+  }
+  const nav = navigation(engine.camera, canvas, views, () => false, wake);
+  const unsubscribe = engine.art.subscribe(refresh);
+  const observer = new ResizeObserver(refresh);
+  observer.observe(canvas);
+  const intersection = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    if (visible) refresh();
+  });
+  intersection.observe(canvas);
+  document.addEventListener("visibilitychange", refresh);
+  canvas.addEventListener("webglcontextrestored", refresh);
+  function frame(now: number) {
+    raf = 0;
+    if (disposed || !visible || document.hidden) return;
+    const changed = nav.step(Math.max(0.001, (now - last) / 1000));
+    last = now;
+    if (dirty || changed || engine.needsRedraw) {
+      engine.render(0, dirty || changed, !dirty && changed);
+      dirty = false;
+    }
+    if (changed || engine.needsRedraw) wake();
+  }
+  wake();
   return {
+    art: engine.art,
     show(index: number) {
-      dirty = true;
+      refresh();
       return nav.show(index);
+    },
+    get orbit() {
+      return nav.orbit;
+    },
+    get details() {
+      return engine.details;
+    },
+    setLook(look: Look) {
+      engine.setLook(look);
+      refresh();
+    },
+    setDetail(enabled: boolean) {
+      engine.setDetail(enabled);
+      refresh();
     },
     setExposure(value: number) {
       engine.u.ev.value = value;
-      dirty = true;
+      refresh();
     },
     setQuality(mode: Quality) {
       engine.setQuality(mode);
-      dirty = true;
+      refresh();
     },
     dispose() {
+      unsubscribe();
+      disposed = true;
+      observer.disconnect();
+      intersection.disconnect();
+      canvas.removeEventListener("webglcontextrestored", refresh);
       cancelAnimationFrame(raf);
       document.removeEventListener("visibilitychange", refresh);
       nav.dispose();

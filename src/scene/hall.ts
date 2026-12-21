@@ -382,6 +382,7 @@ export function midi(): Space {
       windows: [6, 4.6, 2.1, 6.08],
       irradiance: {
         url: import.meta.env.BASE_URL + "midi.rgb",
+        direction: import.meta.env.BASE_URL + "midi.dir",
         size: [19, 10, 37] as Point,
         extent: [18.43, 9.445, 36.445] as Point,
       },
@@ -401,6 +402,11 @@ export const views: import("../engine/navigation").View[] = [
     eye: [5.08, 7.22, 7.15],
     target: [-1.65, 0, -2.5],
     walkFrom: 0,
+    orbit: {
+      distance: [2.6, 15],
+      elevation: [9, 87],
+      bounds: { min: [-7.35, -0.1, -16.6], max: [7.35, 7.25, 16.6] },
+    },
   },
   { name: "水线", eye: [-1.06, 1.12, 14.53], target: [-0.58, -0.46, 11.7] },
   { name: "窗下", eye: [-6.53, 1.24, 13.77], target: [-8.78, 1.5, 10.88] },
@@ -412,4 +418,23 @@ export function walkable(p: T.Vector3) {
   if (x < 6.36 && z < 14.46) return false;
   if (p.z < -14 && p.z > -15.55 && x < 5.05) return false;
   return true;
+}
+
+// Offline mesh-lighting preset. No DOM, canvas or textures needed by the baker.
+export function probeScene() {
+  return {
+    geometry: hall(),
+    room: [18, 9, 36],
+    sun: [-1, 0.49, 0.55],
+    size: [19, 10, 37],
+    extent: [18.43, 9.445, 36.445],
+    samples: 160,
+    emitters: {
+      [glass]: [1.7, 2.05, 2.25],
+      [skylight]: [0.74, 1.12, 1.2],
+      [lamp]: [3.16, 1.62, 0.54],
+    },
+    albedos: { [deck]: [0.39, 0.35, 0.27], [tile]: [0.098, 0.295, 0.31] },
+    output: "public/midi",
+  };
 }

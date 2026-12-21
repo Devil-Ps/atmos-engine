@@ -1,0 +1,50 @@
+{
+  "daylight": {
+    "sunPower": 5.85,
+    "warmth": 0,
+    "ambient": 1,
+    "bounceStrength": 0.38,
+    "fogDensity": 0.004,
+    "air": 0.45,
+    "ev": 1.02,
+    "bloom": 0.085,
+    "saturation": 1,
+    "contrast": 1
+  },
+  "golden": {
+    "sunPower": 6.4,
+    "warmth": 0.78,
+    "ambient": 0.82,
+    "bounceStrength": 0.34,
+    "fogDensity": 0.006,
+    "air": 0.58,
+    "ev": 1.08,
+    "bloom": 0.14,
+    "saturation": 1.11,
+    "contrast": 1.06
+  },
+  "overcast": {
+    "sunPower": 1.5,
+    "warmth": -0.23,
+    "ambient": 1.43,
+    "bounceStrength": 0.52,
+    "fogDensity": 0.009,
+    "air": 0.15,
+    "ev": 1.09,
+    "bloom": 0.04,
+    "saturation": 0.82,
+    "contrast": 0.94
+  },
+  "blueHour": {
+    "sunPower": 0.86,
+    "warmth": -0.8,
+    "ambient": 0.86,
+    "bounceStrength": 0.29,
+    "fogDensity": 0.007,
+    "air": 0.23,
+    "ev": 0.79,
+    "bloom": 0.16,
+    "saturation": 1.12,
+    "contrast": 1.04
+  }
+}

@@ -51,7 +51,7 @@ void main(){
  entry+=slope*(.48*hit.y);
  vec2 border=basin.xy-abs(entry);
  vec4 incident=texture2D(sunOnPool,.5+.5*entry/basin.xy);
- vec3 tint=incident.rgb*(smoothstep(.0,.065,min(border.x,border.y))/.6);
+ vec3 tint=solarTint()*(sunPower/5.85)*incident.rgb*(smoothstep(.0,.065,min(border.x,border.y))/.6);
 
  float focus=a.b*b.b*2.85+.16*(a.b+b.b);
  #ifdef LIGHT_WATER
@@ -85,6 +85,6 @@ void main(){
  fres+=.068*(1.-fres)*(1.-smoothstep(.23,.85,v.y));
  float roughWater=mix(.19,.115,smoothstep(.03,.36,v.y));
  vec3 lightOut=mix(haze(under,P),reflected,fres);
- lightOut+=beam*vec3(2.7,2.35,1.72)*min(4.,ggx(n,v,light,roughWater))*.42;
+ lightOut+=solarTint()*(sunPower/5.85)*beam*vec3(2.7,2.35,1.72)*min(4.,ggx(n,v,light,roughWater))*.42;
  gl_FragColor=vec4(displayLight(lightOut+texture2D(scatterMap,screen).rgb),1.);
 }`;

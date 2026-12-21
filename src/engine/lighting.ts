@@ -5,10 +5,17 @@ import { probes, sunDepth, visibility } from "./textures";
 export interface LightingConfig {
   sun: Point;
   room: Point;
-  irradiance?: { url: string; size: Point; extent: Point };
+  irradiance?: { direction?: string; url: string; size: Point; extent: Point };
   visibility?: string;
   glass?: T.Texture;
   exposure?: number;
+  bounceStrength?: number;
+  directionality?: number;
+  shadowRadius?: number;
+  fogDensity?: number;
+  skyTint?: Point;
+  warmth?: number;
+  ambient?: number;
   sunPower?: number;
   shafts?: number;
   bloom?: number;
@@ -22,9 +29,10 @@ export async function createLighting(
   size: number,
 ) {
   const field = config.irradiance;
-  const [bounce, contact] = await Promise.all([
+  const [bounce, contact, direction] = await Promise.all([
     field ? probes(field.url, field.size) : null,
     config.visibility ? visibility(config.visibility) : null,
+    field?.direction ? probes(field.direction, field.size) : null,
   ]);
   const light = new T.Vector3(...config.sun).normalize();
   const bounds = new T.Vector3(...config.room);
@@ -41,6 +49,15 @@ export async function createLighting(
     depthMap: { value: shadow.target.depthTexture },
     sunMatrix: { value: shadow.matrix },
     probes: { value: bounce },
+    momentMap: { value: direction },
+    directionality: { value: direction ? (config.directionality ?? 1.28) : 0 },
+    bounceStrength: { value: config.bounceStrength ?? 0.38 },
+    warmth: { value: config.warmth ?? 0 },
+    ambient: { value: config.ambient ?? 1 },
+    skyTint: {
+      value: new T.Vector3(...(config.skyTint ?? [0.44, 0.59, 0.72])),
+    },
+    fogDensity: { value: config.fogDensity ?? 0.004 },
     light: { value: light },
     roomSize: { value: bounds },
     extent: { value: new T.Vector3(...(field?.extent ?? config.room)) },
@@ -49,7 +66,7 @@ export async function createLighting(
     ev: { value: config.exposure ?? 1.02 },
     sunPower: { value: config.sunPower ?? 5.85 },
     bloom: { value: config.bloom ?? 0.085 },
-    softness: { value: 0.48 / size },
+    softness: { value: (config.shadowRadius ?? 0.54) / size },
   };
   return {
     uniforms,
@@ -62,6 +79,7 @@ export async function createLighting(
     dispose() {
       shadow.target.dispose();
       bounce?.dispose();
+      direction?.dispose();
       contact?.dispose();
       config.glass?.dispose();
     },
@@ -70,7 +88,12 @@ export async function createLighting(
 export const lightingGLSL = `
 uniform highp sampler2DShadow depthMap;
 uniform float fine;
-uniform highp sampler3D probes;
+uniform highp sampler3D probes,momentMap;
+uniform float directionality,bounceStrength,fogDensity;
+uniform vec3 skyTint;
+uniform float warmth;
+uniform float ambient;
+vec3 solarTint(){return vec3(1.+.32*warmth,1.-.1*abs(warmth),1.-.47*warmth);}
 uniform mat4 sunMatrix;
 uniform vec3 light,extent;
 uniform float clipWater,time,air,gi,softness,sunPower,glazing;
@@ -86,7 +109,7 @@ vec3 shadowUV(vec3 p){return (sunMatrix*vec4(p,1.)).xyz*.5+.5;}
 float shadow(vec3 p){
  vec3 q=shadowUV(p);
  if(fine<.5||clipWater> -10.)return depthAt(q);
- vec3 d=vec3(softness,softness,0.)*(.74+1.26*smoothstep(-8.,8.,p.x));
+ vec3 d=vec3(softness,softness,0.)*(.74+1.26*smoothstep(-.45*roomSize.x,.45*roomSize.x,p.x));
  return .25*(depthAt(q+d.xyz)+depthAt(q-d.xyz)+depthAt(q+vec3(d.x,-d.y,0.))+depthAt(q+vec3(-d.x,d.y,0.)));
 }
 uniform sampler2D panel,scatterMap;
@@ -108,8 +131,8 @@ vec3 transmission(vec3 p){
  return transmittedGlass(uv);
 }
 vec3 haze(vec3 color,vec3 p){
- float fog=1.-exp(-.004*distance(p,cameraPosition));
- return mix(color,vec3(.25,.32,.36),fog);
+ float fog=1.-exp(-fogDensity*distance(p,cameraPosition));
+ return mix(color,vec3(.25,.32,.36)*solarTint(),fog);
 }
 float ggx(vec3 n,vec3 v,vec3 l,float rough){
  vec3 h=normalize(v+l);
@@ -131,7 +154,12 @@ vec3 shade(Finish m,int k,vec3 geometric,vec3 v){
  // Bound the highlight frequency at distance on thin curved metal.
  rough=max(rough,.16+.34*smoothstep(.02,.57,length(fwidth(geometric))));
  float nl=sat(dot(n,light));
- vec3 bounce=texture(probes,(P+vec3(0,-halfRoom.y,0))/extent+.5).rgb;
+ vec3 probeUV=(P+.13*geometric-vec3(0,halfRoom.y,0))/extent+.5;
+ vec3 bounce=texture(probes,probeUV).rgb;
+ if(directionality>0.){
+    vec3 moment=texture(momentMap,probeUV).xyz*2.-1.;
+    bounce*=clamp(1.+directionality*dot(moment,n),.48,1.62);
+ }
  float ao=mix(.46,1.,smoothstep(0.,.62,P.y+abs(n.y)));
  ao*=.45+.55*smoothstep(.0,.73,min(halfRoom.x-abs(P.x)+ax.x,halfRoom.z-abs(P.z)+ax.z));
  ao*=.47+.53*smoothstep(0.,1.2,roomSize.y-P.y+ax.y);
@@ -149,12 +177,12 @@ vec3 shade(Finish m,int k,vec3 geometric,vec3 v){
  float contact=smoothstep(.17,.91,vis);
  ao*=mix(1.,.24+.76*contact,occlusion);
  float skylight=pow(sat(.85*n.x+.18*n.y+.18),2.)*exp(-.13*(P.x+halfRoom.x));
- vec3 ambient=vec3(.012,.018,.026)+bounce*gi*.41+vec3(.44,.59,.72)*skylight+vec3(.102,.138,.15)*max(n.y,0.);
+ vec3 indirect=vec3(.012,.018,.026)+bounce*gi*bounceStrength+skyTint*skylight+vec3(.102,.138,.15)*max(n.y,0.);
  // Cool pool bounce below the sunny opening, warm light from the hanging shades.
  float poolSpill=step(.01,basin.x)*exp(-.67*abs(P.y-1.))*sat(-n.x*sign(P.x))*(1.-smoothstep(basin.y-2.,basin.y+1.,abs(P.z)));
- ambient+=vec3(.017,.124,.121)*poolSpill*gi;
- vec3 radiance=ambient*albedo*ao;
- if(sun*nl>0.)radiance+=sun*nl*sunPower*transmission(P)*(albedo+ggx(n,v,light,rough));
+ indirect+=vec3(.017,.124,.121)*poolSpill*gi;
+ vec3 radiance=indirect*ambient*albedo*ao;
+ if(sun*nl>0.)radiance+=sun*nl*sunPower*solarTint()*transmission(P)*(albedo+ggx(n,v,light,rough));
  if(clipWater < -10. && (k==2||k==3||k==4||k==10)){
   vec3 r=reflect(-v,n);
   float fres=pow(1.-sat(dot(n,v)),4.);

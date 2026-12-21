@@ -10,6 +10,21 @@
 
 仅用于比较两个版本执行同一组指令时的相对成本。Chromium 156，Linux，SwiftShader 软件 WebGL，240 × 416，触摸设备模拟，自适应画质，池畔机位。两个版本在同一浏览器内顺序运行。每组排除前两帧，再取 11 帧的中位数。逐帧执行页面动画回调并用一次单像素 readPixels 等待图形命令完成。下列毫秒数包含 CPU、软件图形处理和同步开销，机器负载会影响结果。
 
+### v0.5 与 v0.4 对照
+
+基线 4ba7c1d。各机位按 ABBA 顺序各测两轮，池畔从基线开始，鸟瞰从新版开始。下表为两次中位耗时的平均值，三角形数取对应两帧的平均，包含主相机、镜像和全屏绘制。固定 240 × 416 输入，用于检验提交量，无法推导手机帧率。
+
+|机位与操作|v0.4 三角形|v0.5 三角形|v0.4 耗时|v0.5 耗时|
+|---|---:|---:|---:|---:|
+|池畔，静止有水波|4|4|15.20 ms|14.30 ms|
+|池畔，左右拖动|70,734|28,482|188.35 ms|187.40 ms|
+|鸟瞰，静止有水波|4|4|18.35 ms|18.05 ms|
+|鸟瞰，左右拖动|70,734|15,244|191.25 ms|175.60 ms|
+
+拖动时保持 6 次绘制，池畔与鸟瞰分别少提交约 60% 和 78% 的三角形。静止时复用缓存，保持 3 次绘制。鸟瞰的同一输入在旧版原地转向、新版绕焦点旋转，视锥不同。软件渲染中池畔耗时变化很小，削减三角形无法消除像素着色、反射和后期成本。真机结论需单独测量。
+
+`tests/quality.test.mjs` 另在 390 × 844 模拟触屏下固定机位，停用动态水波，等待 TAA 收敛，对照启用自动细节与关闭分级、剔除的两张无损截图。鸟瞰 RGB 通道平均绝对差为 0.149 / 255，任一通道相差超过 12 的像素占 0.445%。窗下近景两张图逐像素相同。这里只对比同一版本同一机位的两条渲染路径，不涵盖运动中的闪烁、所有轨道角度或不同手机 GPU。方向探针多占 28,120 字节，采样时增加一次三维纹理读取。
+
 ### v0.4 与 v0.3 对照
 
 按 v0.4、v0.3、v0.3、v0.4 顺序在池畔机位对照，基线为 e06feb6。表内是每次运行的单帧中位数，右列为两次中位数的平均值。此轮在增加鸟瞰入口之前运行，使用相同水面与渲染路径。没有测量新增鸟瞰机位的帧率。
@@ -54,13 +69,14 @@ TAA 两个 RGBA8 历史缓冲在 110 万像素时共约 8.4 MiB，替代 v0.3 �
 
 ### 复现
 
-使用 Node 和 Chromium，先在当前项目执行 npm ci。单独运行现版本可执行 npm run build 和 npm run profile。要重建 v0.3 并与当前版本对照，可在仓库根目录执行以下命令。使用一个尚不存在的 baseline 目录。
+使用 Node 和 Chromium，先在当前项目执行 npm ci。单独运行现版本可执行 npm run build 和 npm run profile。要重建 v0.4 并与当前版本对照，可在仓库根目录执行以下命令。使用一个尚不存在的 baseline 目录。
 
 ```sh
-git worktree add --detach ../atmos-baseline e06feb6
+git worktree add --detach ../atmos-baseline 4ba7c1d
 (cd ../atmos-baseline && npm ci && npm run build)
 npm run build
-npm run profile -- dist ../atmos-baseline/dist ../atmos-baseline/dist dist
+npm run profile -- ../atmos-baseline/dist dist dist ../atmos-baseline/dist
+ATMOS_VIEW=5 npm run profile -- dist ../atmos-baseline/dist ../atmos-baseline/dist dist
 ```
 
 真实设备请按[测试模板](rendering.md#真机验证记录模板)分别采样静止与漫游。尚未验证 iPhone 12 Pro、Safari 或 X 内置浏览器的帧率。

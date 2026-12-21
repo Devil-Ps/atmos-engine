@@ -21,6 +21,11 @@ export interface MaterialConfig {
   age: string;
   relief: string;
   sign?: T.Texture;
+  anisotropy?: number;
+  wetness?: number;
+  reliefStrength?: number;
+  roughnessBias?: number;
+  textureMeters?: [number, number];
   weathering?: number;
   tileMeters?: [number, number];
 }
@@ -36,10 +41,32 @@ export async function createMaterials(config: MaterialConfig) {
       reliefMap: { value: relief },
       signMap: { value: config.sign ?? null },
       grain: { value: noise },
+      finishStyles: {
+        value: Array.from({ length: 13 }, () => new T.Vector4(1, 1, 1, 0)),
+      },
+      finishControls: {
+        value: new T.Vector3(
+          config.wetness ?? 1,
+          config.reliefStrength ?? 1,
+          config.roughnessBias ?? 0,
+        ),
+      },
+      textureMeters: {
+        value: new T.Vector2(...(config.textureMeters ?? [2.48, 2.17])),
+      },
       weather: { value: config.weathering ?? 1 },
       tileScale: {
         value: new T.Vector2(...(config.tileMeters ?? [0.16, 1 / 2.72])),
       },
+    },
+    filter(limit: number) {
+      const amount = Math.max(1, Math.floor(limit));
+      for (const t of [age, relief, config.sign]) {
+        if (t && t.anisotropy !== amount) {
+          t.anisotropy = amount;
+          t.needsUpdate = true;
+        }
+      }
     },
     dispose() {
       age.dispose();
@@ -51,7 +78,9 @@ export async function createMaterials(config: MaterialConfig) {
 }
 export const materialGLSL = `
 uniform sampler2D signMap,reliefMap,ageMap;
-uniform vec2 tileScale;
+uniform vec2 tileScale,textureMeters;
+uniform vec3 finishControls;
+uniform vec4 finishStyles[13];
 uniform float weather;
 vec3 bump(vec3 n,vec2 slope){
  vec3 a=abs(n);
@@ -72,9 +101,13 @@ struct Finish {vec3 albedo;vec3 normal;float rough;float wet;float wear;float gr
 Finish getFinish(int k,vec3 n,vec2 uv){
  vec3 ax=abs(n);
  vec3 albedo=mat.rgb;
- vec2 wallUV=uv/2.48;
+ vec2 wallUV=uv/textureMeters.x;
+ // Derivatives of the world position stay continuous at projection-axis seams.
+ vec2 footprint=vec2(length(dFdx(P)),length(dFdy(P)));
+ float span=max(footprint.x,footprint.y);
+ float micro=1.-smoothstep(.013,.135,span);
  vec3 stone=texture2D(reliefMap,wallUV).rgb;
- vec2 ageUV=k==8?(ax.y>.7?P.zx:P.zy)/2.06:uv/2.17;
+ vec2 ageUV=k==8?(ax.y>.7?P.zx:P.zy)/2.06:uv/textureMeters.y;
  vec3 damage=texture2D(ageMap,ageUV).rgb;
  vec4 fleck=texture2D(grain,uv*.39);
  float f=.58*noise(uv*1.14)+.42*stone.b;
@@ -82,7 +115,7 @@ Finish getFinish(int k,vec3 n,vec2 uv){
  float grime=noise(uv*vec2(5.1,.49));
  float wear=weather*smoothstep(.49,.71,f*.51+grime*.28+grit*.21);
  float rough=.72, wet=0.;
- vec2 relief=stone.rg*2.-1.;
+ vec2 relief=(stone.rg*2.-1.)*finishControls.y*(.36+.64*micro);
  float baseDamp=1.-smoothstep(.15,1.2,P.y+.34*(f-.5));
  if(k==12){
    float local=abs(fract(st.x*4.+.5)-.5);
@@ -112,15 +145,15 @@ Finish getFinish(int k,vec3 n,vec2 uv){
    vec2 dist=.5-abs(cell);
    float edge=min(dist.x,dist.y);
    float id=mix(texelFetch(grain,ivec2(floor(t))&255,0).g,.5,farFade);
-   float seam=mix(grout(t,.029),.057,farFade);
-   float chip=weather*smoothstep(.60,.79,.36*grit+.25*grime+.39*id+damage.r*.22)
+   float seam=grout(t,.029);
+   float chip=micro*weather*smoothstep(.60,.79,.36*grit+.25*grime+.39*id+damage.r*.22)
               *(1.-smoothstep(.02,.155,edge))*(1.-farFade);
    if(k==3){
     albedo=mix(vec3(.082,.145,.141),vec3(.56,.476,.321),checker(t));
     if(all(lessThan(abs(P.xz),basin.xy)))albedo=vec3(.09,.31,.33);
    }
    albedo*=.76+id*.45;
-   wet=smoothstep(.31,.62,.57*f+.43*grime+.08*baseDamp);
+   wet=sat(finishControls.x*smoothstep(.31,.62,.57*f+.43*grime+.08*baseDamp));
    float deposits=weather*(.21*baseDamp+.24*wear);
    float scale=weather*smoothstep(.48,.79,grime*.56+f*.44+.13*baseDamp);
    albedo=mix(albedo,vec3(.36,.32,.21),scale*(.08+.31*seam+.16*baseDamp));
@@ -153,6 +186,11 @@ Finish getFinish(int k,vec3 n,vec2 uv){
    albedo*=mix(.1+.9*slat,.54,smoothstep(.02,.12,fwidth(P.z)));
  }
 
+ // Preserve specular energy as the microgeometry becomes subpixel.
+ float variance=min(.12,.11*(dot(dFdx(n),dFdx(n))+dot(dFdy(n),dFdy(n))));
+ vec4 style=finishStyles[clamp(k,0,12)];
+ albedo*=style.rgb;
+ rough=clamp(sqrt(rough*rough+variance+(1.-micro)*.018)+finishControls.z+style.w,.13,.985);
  return Finish(albedo,n,rough,wet,wear,grit,f);
 }
 `;

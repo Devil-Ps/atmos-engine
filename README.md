@@ -1,12 +1,12 @@
-# Atmos Engine v0.4 · 南岸泳馆
+# Atmos Engine v0.5 · Web 3D 美术工具包
 
-用 TypeScript、Three.js、WebGL 2 和自写 GLSL 构建的建筑漫游原型。首个空间 **Bains du Midi** 为原创程序化建筑。模型、材质噪声、光照和环境音均在本项目生成，纹理细节来自四组 CC0 材质，运行时无需第三方资源服务器。
+为桌面和手机网页提供可复用的光照、材质、后期、相机和细节分级模块。用 TypeScript、Three.js、WebGL 2 和自写 GLSL 渲染，C++ 在离线阶段烘焙间接光。首个空间 **Bains du Midi** 为原创程序化建筑。模型、材质噪声、光照和环境音均在本项目生成，纹理细节来自四组 CC0 材质，运行时无需第三方资源服务器。
 
 ![泳馆实景](docs/desktop.jpg)
 
 ## 体验
 
-[在线体验 · GitHub Pages](https://devil-ps.github.io/atmos-engine/)
+[在线体验](https://devil-ps.github.io/atmos-engine/) · [美术编辑器](https://devil-ps.github.io/atmos-engine/?view=5&studio=1) · [鸟瞰轨道](https://devil-ps.github.io/atmos-engine/?view=5) · [独立示例](https://devil-ps.github.io/atmos-engine/gallery/) · [下载最新独立包](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip) · [复用指南](docs/kit.md)
 
 推送到 `main` 会触发 [GitHub Actions](https://github.com/Devil-Ps/atmos-engine/actions/workflows/pages.yml)。工作流用 Node 24 构建，成功后将 `dist` 同步到 `gh-pages` 分支，等待 GitHub Pages 发布并核对线上版本。仓库的 Pages 来源应保留为 `gh-pages` 根目录。请在 `main` 修改源码，发布分支由工作流管理。[线上版本](https://devil-ps.github.io/atmos-engine/revision.txt) 记录对应的源码提交。
 
@@ -15,6 +15,15 @@
 在设置里固定同一个机位，逐个切换「漫反射补光」「体积光」「水面反射」。观察窗边瓷砖的颜色、远端光束和屋架倒影。关掉「水波与浮尘」可以按需重绘，系统开启减少动态效果时默认关闭水波。
 
 [手机竖屏](docs/mobile.jpg) · [拱窗机位](docs/windows.jpg) · [参考站观察和原理](docs/rendering.md)
+
+## v0.5 更新
+
+- 用美术编辑器切换日光、金色时刻、阴天和蓝调时刻，微调环境光、间接光、光束、雾、曝光和色彩。选择木材、瓷砖、黄铜等表面调整染色和粗糙度。导出 JSON 可在另一个页面恢复。[手机界面](docs/editor-mobile.jpg)
+- 独立包附四套完整参数、两张通道打包贴图、C++ 探针烘焙器和接入示例。GI 根据实际网格计算漫反射和入射方向。运行时读取静态光照场，太阳方向与遮挡改变需要重新烘焙。[技术说明](docs/rendering.md)
+- 第五机位支持拖动环绕、滚轮或双指缩放、双击复位。主相机和倒影分别按屏幕误差选择网格细节。画面设置里的「自动细节 LOD」可切换全精度对照。远处砖缝和高光按像素覆盖过滤，保留相同的光照和纹理来源。[实测边界](docs/performance.md)
+- 静态网页使用 `mountSpace`，采样收敛后停止请求动画帧，画布离屏时暂停。持续动画和行走项目使用 `createRenderer`。[桌面和手机后续路线](docs/aerial.md)
+
+![美术编辑器](docs/editor.jpg)
 
 ## v0.4 更新
 
@@ -71,7 +80,7 @@ npm test
 
 ## 下一个项目怎么复用
 
-运行 `npm run build:kit` 后复制 `web3d-kit` 目录，在自己的网页里导入 `atmos.js` 即可。独立包包含引擎、Three.js、两张贴图和双机位示例。静态托管时保留相对目录结构。详见[使用说明和最小代码](docs/kit.md)。
+运行 `npm run build:kit` 后复制 `web3d-kit` 目录，在自己的网页里导入 `atmos.js` 即可。独立包包含引擎、Three.js、贴图、预设、离线工具和双机位示例。静态托管时保留相对目录结构。详见[使用说明和最小代码](docs/kit.md)。
 
 ![独立包示例](docs/gallery.jpg)
 
@@ -80,7 +89,7 @@ npm test
 1. 在 src/scene 下新建一个空间，参考 hall.ts 导出几何体、机位和通行区域。把场景调用接入 src/main.ts。
 2. 用 Batch 合并静态几何。材质编号 0 为基础色，1 灰泥，2 墙砖，3 地砖，4 金属，5 窗玻璃，6 灯罩，7 文字，8 木纹，9 彩色天窗，10 黄铜，11 格栅，12 救生圈。几何体顶点需包含 position、normal、uv 和 surface 属性。
 3. 在 Space 里提供 geometry、materials、lighting 和可选的 pool。v0.3 的 maps.age/relief 与 map 分别迁到 materials.age/relief 与 materials.sign。glass、sun、field、maps.visibility 分别迁到 lighting.glass、sun、irradiance、visibility。新增 lighting.room 与 pool.depth。通过 createRenderer(canvas, space) 创建渲染器。每帧调用 render(dt, changed, interactive)，dt 以秒计。相机或参数变化时将 changed 设为 true，连续移动时将 interactive 设为 true。静态模式还要检查 needsRedraw。卸载时调用 dispose，并移除页面输入监听。
-4. 改动建筑尺寸、开窗或主光后同步修改 tools/bake.cpp 及光照场映射，重跑烘焙。若只调整了小件的位置，单独运行 npm run contact 更新遮蔽场。当前着色器对泳池形状、部分材质和房间尺寸仍有假设，详见原理文档。
+4. 在场景模块导出 probeScene()，用同一套几何与主光参数生成间接光。改动建筑尺寸、开窗或主光后同步修改光照场映射，重跑烘焙。泳馆几何改动后另运行 npm run contact 更新遮蔽场。当前着色器对泳池形状、部分材质和房间尺寸仍有假设，详见原理文档。
 5. 以 npm run build 和 npm test 为最低回归检查。更换场景后同步更新视图断言。仓库内的 .agents/skills/atmos-web3d/SKILL.md 提供复用流程。
 
-尚未做通用场景编辑器、任意模型 GI 烘焙器或 npm 发布。尚无 iOS 真机数据。
+当前编辑器只处理美术参数。烘焙输入要求带 surface 属性的三角网格。未发布 npm 包，尚无 iOS 真机数据。

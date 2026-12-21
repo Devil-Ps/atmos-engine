@@ -24,9 +24,14 @@ float fbm(vec2 q){
  return .46*noise(q)+.28*noise(2.13*q)+.16*noise(5.31*q)+.1*noise(11.73*q);
 }
 float grout(vec2 u,float width){
- vec2 a=abs(fract(u)-.5);
- vec2 s=smoothstep(vec2(.5-width)-fwidth(u)*.5,vec2(.5)+fwidth(u)*.5,a);
- return max(s.x,s.y)*(1.-smoothstep(.27,.86,max(fwidth(u.x),fwidth(u.y))));
+ // Integrate a periodic mortar strip over the pixel footprint. Its
+ // average coverage remains constant even when many tiles fit in a pixel.
+ vec2 w=max(fwidth(u),vec2(.0002));
+ vec2 x=u-.5*w+width*.5;
+ vec2 y=x+w;
+ vec2 coverage=((floor(y)-floor(x))*width+min(fract(y),width)-min(fract(x),width))/w;
+ coverage=clamp(coverage,0.,1.);
+ return 1.-(1.-coverage.x)*(1.-coverage.y);
 }
 ` +
   hdrGLSL +
@@ -57,7 +62,7 @@ void main(){
     colored=mix(colored,sky,.84*clear);
    }
    colored*=.75+.44*noise(uv*65.)+.19*noise(uv*7.);
-   gl_FragColor=vec4(storeLight(haze(colored,P)),1.);return;
+   gl_FragColor=vec4(storeLight(haze(colored*solarTint(),P)),1.);return;
  }
  vec3 geometric=n;
 
@@ -91,7 +96,7 @@ void main(){
   for(int i=0;i<samples;i++)lit+=depthAt(start+(float(i)+jitter)*delta);
  }
  float phase=.94+2.56*pow(max(dot(normalize(ray),light),0.),5.);
- vec3 shafts=vec3(1.,.745,.415)*phase*lit/float(samples)*(1.-exp(-.064*len))*air;
+ vec3 shafts=solarTint()*vec3(1.,.745,.415)*phase*lit/float(samples)*(1.-exp(-.064*len))*air;
 
  // Four taps at reduced resolution. Keep bright windows luminous without
  // letting tiny specular outliers overwhelm the light shafts.
@@ -113,7 +118,9 @@ varying vec2 st;
 uniform sampler2D image,scatterMap;
 uniform vec2 viewScale;
 void main(){
- gl_FragColor=vec4(sceneColor(texture2D(image,st*viewScale).rgb,texture2D(scatterMap,st).rgb),1.);
+ vec4 c=texture2D(image,st*viewScale);
+ if(c.a<.01){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+ gl_FragColor=vec4(sceneColor(c.rgb,texture2D(scatterMap,st).rgb),1.);
 }`;
 
 export { common };

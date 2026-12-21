@@ -1,6 +1,6 @@
 {
   "name": "atmos-engine",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build && node tools/kit.mjs --deploy",
     "preview": "vite preview",
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
-    "bake": "g++ -std=c++17 -O3 tools/bake.cpp -o tools/bake && tools/bake",
+    "bake": "g++ -std=c++17 -O3 tools/bake.cpp -o tools/bake && node tools/gi.mjs",
     "profile": "node tools/profile.mjs",
     "contact": "g++ -std=c++17 -O3 tools/contact.cpp -o tools/contact && node tools/contact.mjs",
     "materials": "node tools/materials.mjs",

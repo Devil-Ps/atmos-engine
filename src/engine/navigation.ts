@@ -1,3 +1,4 @@
+import { OrbitRig, type OrbitOptions } from "./orbit";
 import { PerspectiveCamera, Vector3, Euler, MathUtils } from "three";
 import type { Point } from "./batch";
 export type View = {
@@ -5,19 +6,21 @@ export type View = {
   eye: Point;
   target: Point;
   walkFrom?: number;
+  orbit?: OrbitOptions;
 };
 export function navigation(
   camera: PerspectiveCamera,
   canvas: HTMLCanvasElement,
   views: View[],
   canMove: (p: Vector3) => boolean,
+  invalidate?: () => void,
 ) {
   const keys = new Set<string>();
   let walk = false,
     index = 0,
-    drag: number | undefined,
-    lastX = 0,
-    lastY = 0;
+    orbit: OrbitRig | undefined;
+  const pointers = new Map<number, { x: number; y: number }>();
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   let yaw = 0,
     pitch = 0,
     stickX = 0,
@@ -28,52 +31,88 @@ export function navigation(
   const orient = () => {
     camera.rotation.set(pitch, yaw, 0, "YXZ");
     dirty = true;
+    invalidate?.();
   };
   function show(i: number) {
     index = (i + views.length) % views.length;
     const { eye, target } =
       views[walk ? (views[index].walkFrom ?? index) : index];
+    pointers.clear();
+    const opts = views[index].orbit;
+    orbit =
+      !walk && opts
+        ? new OrbitRig(eye, target, {
+            ...opts,
+            onChange: invalidate ?? opts.onChange,
+            damping: reduced.matches ? 0 : opts.damping,
+          })
+        : undefined;
     camera.position.set(...eye);
     camera.lookAt(...target);
     const angles = new Euler().setFromQuaternion(camera.quaternion, "YXZ");
     yaw = angles.y;
     pitch = angles.x;
     orient();
+    orbit?.step(camera, 0, true);
     return { index, name: views[index].name };
   }
   show(0);
   canvas.addEventListener(
     "pointerdown",
     (e) => {
-      if (drag !== undefined) return;
+      if (pointers.size >= (orbit ? 2 : 1)) return;
       canvas.setPointerCapture(e.pointerId);
-      drag = e.pointerId;
-      lastX = e.clientX;
-      lastY = e.clientY;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     },
     options,
   );
   canvas.addEventListener(
     "pointermove",
     (e) => {
-      if (e.pointerId !== drag) return;
+      const p = pointers.get(e.pointerId);
+      if (!p) return;
       const s =
         1.65 / Math.max(320, Math.min(canvas.clientHeight, canvas.clientWidth));
-      yaw += (e.clientX - lastX) * s;
-      pitch = MathUtils.clamp(pitch + (e.clientY - lastY) * s, -1.43, 1.43);
-      orient();
-      lastX = e.clientX;
-      lastY = e.clientY;
+      const dx = (e.clientX - p.x) * s,
+        dy = (e.clientY - p.y) * s;
+      if (orbit && pointers.size === 2) {
+        for (const q of pointers.values())
+          if (q !== p) {
+            const start = Math.hypot(p.x - q.x, p.y - q.y),
+              end = Math.hypot(e.clientX - q.x, e.clientY - q.y);
+            if (start > 5 && end > 5) orbit.zoom(start / end);
+          }
+      } else if (orbit) orbit.rotate(dx, dy);
+      else {
+        yaw += dx;
+        pitch = MathUtils.clamp(pitch + dy, -1.43, 1.43);
+        orient();
+      }
+      p.x = e.clientX;
+      p.y = e.clientY;
     },
     options,
   );
+  const release = (e: PointerEvent) => {
+    pointers.delete(e.pointerId);
+  };
+  canvas.addEventListener("lostpointercapture", release, options);
+  canvas.addEventListener("pointerup", release, options);
+  canvas.addEventListener("pointercancel", release, options);
   canvas.addEventListener(
-    "lostpointercapture",
+    "wheel",
     (e) => {
-      if (drag === e.pointerId) drag = undefined;
+      if (!orbit || e.ctrlKey) return;
+      e.preventDefault();
+      const unit =
+        e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1;
+      orbit.zoom(
+        Math.exp(MathUtils.clamp(e.deltaY * unit * 0.0012, -0.65, 0.65)),
+      );
     },
-    options,
+    { ...options, passive: false },
   );
+  canvas.addEventListener("dblclick", () => orbit?.reset(), options);
   window.addEventListener(
     "keydown",
     (e) => {
@@ -85,10 +124,11 @@ export function navigation(
   function stop() {
     keys.clear();
     stickX = stickY = 0;
-    drag = undefined;
+    pointers.clear();
   }
   window.addEventListener("blur", stop, options);
   function step(dt: number) {
+    if (orbit?.step(camera, dt)) dirty = true;
     if (walk) {
       const key = (s: string) => Number(keys.has(s));
       const x = key("KeyD") - key("KeyA") + stickX;
@@ -113,6 +153,9 @@ export function navigation(
     step,
     get index() {
       return index;
+    },
+    get orbit() {
+      return orbit;
     },
     get walking() {
       return walk;

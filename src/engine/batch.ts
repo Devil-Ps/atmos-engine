@@ -1,7 +1,9 @@
+import { recordParts, type DetailLevel } from "./lod";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 export type Point = [number, number, number];
 export class Batch {
+  private details: (DetailLevel[] | undefined)[] = [];
   private parts: T.BufferGeometry[] = [];
   add(
     g: T.BufferGeometry,
@@ -9,6 +11,7 @@ export class Batch {
     color: string,
     kind = 0,
     rot: Point = [0, 0, 0],
+    levels?: DetailLevel[],
   ) {
     g.rotateX(rot[0]);
     g.rotateY(rot[1]);
@@ -22,6 +25,7 @@ export class Batch {
     for (let i = 0; i < n; i++) data.set([c.r, c.g, c.b, kind], 4 * i);
     g.setAttribute("surface", new T.BufferAttribute(data, 4));
     this.parts.push(g);
+    this.details.push(levels);
     if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
   }
   box(p: Point, size: Point, c: string, k = 0, rot?: Point) {
@@ -45,6 +49,8 @@ export class Batch {
   }
   finish() {
     const geometry = mergeGeometries(this.parts);
+    recordParts(geometry, this.parts, this.details);
+    this.details = [];
     this.parts.forEach((g) => g.dispose());
     this.parts = [];
     return geometry;

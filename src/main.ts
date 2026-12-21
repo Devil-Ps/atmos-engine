@@ -1,3 +1,4 @@
+import { mountArtEditor } from "./engine/editor";
 import "./style.css";
 import { createRenderer, type Quality } from "./engine/renderer";
 import { navigation } from "./engine/navigation";
@@ -28,6 +29,9 @@ async function init() {
     const { index, name } = nav.show(nav.index + delta);
     $("#counter").textContent = String(index + 1).padStart(2, "0");
     $("#caption").textContent = name;
+    hint.textContent = nav.orbit ? "拖动环绕 · 滚轮或双指缩放" : "拖动环顾";
+    canvas.setAttribute("aria-label", name + "，" + hint.textContent);
+    document.body.classList.toggle("orbit", !!nav.orbit);
     $(".track span").style.width = ((index + 1) / views.length) * 100 + "%";
   }
   $("#count").textContent = String(views.length).padStart(2, "0");
@@ -37,9 +41,38 @@ async function init() {
   );
   $("#prev").onclick = () => switchView(-1);
   $("#next").onclick = () => switchView(1);
+  let lastDetail = -1;
+  function showDetail() {
+    const d = engine.details.primary;
+    if (!d || d.triangles === lastDetail) return;
+    lastDetail = d.triangles;
+    $("#detail").textContent =
+      "LOD · " +
+      d.triangles.toLocaleString() +
+      " / " +
+      d.total.toLocaleString() +
+      " 三角形";
+  }
+  input("lod").oninput = () => {
+    engine.setDetail(input("lod").checked);
+    dirty = true;
+  };
   function togglePanel(open: boolean) {
     panel.hidden = !open;
+    if (open) showDetail();
     $("#tune").setAttribute("aria-expanded", String(open));
+  }
+  const editor = mountArtEditor($("#controls"), engine.art);
+  engine.art.subscribe(() => {
+    input("ev").value = String(engine.u.ev.value);
+    for (const name of ["air", "bloom", "weather"] as const)
+      input(name).checked = engine.u[name].value > 0;
+    dirty = true;
+  });
+  const studio = $<HTMLDetailsElement>("#studio");
+  if (new URLSearchParams(location.search).get("studio") === "1") {
+    studio.open = true;
+    togglePanel(true);
   }
   $("#tune").onclick = () => togglePanel(panel.hidden);
   $("#close").onclick = () => togglePanel(false);
@@ -67,6 +100,7 @@ async function init() {
                 ? 0.45
                 : 1
             : 0;
+      editor.sync();
       dirty = true;
     };
   }
@@ -102,8 +136,11 @@ async function init() {
     document.body.classList.toggle("walking", on);
     joy.hidden = !on;
     $("#walk span").textContent = on ? "返回取景" : "自由漫游";
+    document.body.classList.toggle("orbit", !!nav.orbit);
     hint.textContent = !on
-      ? "拖动环顾"
+      ? nav.orbit
+        ? "拖动环绕 · 滚轮或双指缩放"
+        : "拖动环顾"
       : touch
         ? "左侧移动 · 右侧环顾"
         : "W A S D 移动 · 拖动环顾";
@@ -160,6 +197,7 @@ async function init() {
           dirty || moving,
           moving && !dirty,
         );
+        if (!panel.hidden) showDetail();
         if (!motion.checked) $("#stats").textContent = "静态按需渲染";
         else if (stats) {
           $("#stats").textContent =
