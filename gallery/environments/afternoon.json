@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hour": 15.75,
+  "turbidity": 2.45,
+  "cloud": 0.08,
+  "latitude": 43.8,
+  "day": 81,
+  "north": 0,
+  "autoExposure": true,
+  "minEV": -1.65,
+  "maxEV": 1.35,
+  "brighten": 0.55,
+  "darken": 0.21
+}
