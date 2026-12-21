@@ -1,0 +1,11 @@
+---
+name: atmos-web3d
+description: 基于本仓库的 Atmos WebGL2 渲染器制作或迭代可漫游建筑网页，复用光照、材质、手势和移动端优化。
+---
+
+先读 README.md 和 docs/rendering.md。检查 src/engine/renderer.ts 的 Space 接口与 src/scene/hall.ts 的工厂示例。
+
+- 新场景保存在 src/scene。几何按米计、Y 轴朝上。使用 Batch 构建静态网格并提供可通行机位。保留旧场景以便回归。
+- 公共能力放在 src/engine。新增材质时记录 surface 编号、UV 约定和阴影投射规则。更换房间时检查 GLSL 内房间尺寸及 tools/bake.cpp 的开窗、采样位置和光源参数。
+- 场景、输入和界面保持独立。灯光、视角、画质改变时触发缓存重绘。对减少动态效果和窄屏单独检查。
+- 重新烘焙后运行 npm run build 和 npm test。检查桌面、竖屏及第二机位截图。需要性能结论时标明设备及实测方式，软件渲染截图仅用于画面检查。

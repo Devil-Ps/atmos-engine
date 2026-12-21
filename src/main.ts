@@ -1,0 +1,159 @@
+import "./style.css";
+import { createRenderer, type Quality } from "./engine/renderer";
+import { navigation } from "./engine/navigation";
+import { ambience } from "./engine/audio";
+import { midi, views, walkable } from "./scene/hall";
+
+const $ = <E extends HTMLElement = HTMLElement>(s: string) =>
+  document.querySelector<E>(s)!;
+const canvas = $<HTMLCanvasElement>("canvas");
+const input = (id: string) => $<HTMLInputElement>("#" + id);
+async function init() {
+  const engine = await createRenderer(canvas, midi());
+  const nav = navigation(engine.camera, canvas, views, walkable);
+  const audio = ambience();
+  const panel = $("aside"),
+    joy = $("#joystick"),
+    hint = $("#hint");
+  let dirty = true,
+    running = true,
+    first = true;
+  const motion = input("motion");
+  motion.checked = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function switchView(delta: number) {
+    if (nav.walking) return;
+    const { index, name } = nav.show(nav.index + delta);
+    $("#counter").textContent = String(index + 1).padStart(2, "0");
+    $("#caption").textContent = name;
+    $(".track span").style.width = ((index + 1) / views.length) * 100 + "%";
+  }
+  $("#prev").onclick = () => switchView(-1);
+  $("#next").onclick = () => switchView(1);
+  function togglePanel(open: boolean) {
+    panel.hidden = !open;
+    $("#tune").setAttribute("aria-expanded", String(open));
+  }
+  $("#tune").onclick = () => togglePanel(panel.hidden);
+  $("#close").onclick = () => togglePanel(false);
+  canvas.addEventListener("pointerdown", () => togglePanel(false));
+  for (const id of ["ev", "air", "gi", "reflections"] as const) {
+    const el = input(id);
+    el.oninput = () => {
+      engine.u[id].value =
+        id === "ev"
+          ? Number(el.value)
+          : el.checked
+            ? id === "air"
+              ? 0.45
+              : 1
+            : 0;
+      dirty = true;
+    };
+  }
+  input("quality").onchange = () => {
+    engine.setQuality(input("quality").value as Quality);
+    dirty = true;
+  };
+  $("#audio").onclick = async () => {
+    $("#audio").setAttribute("aria-pressed", String(await audio.toggle()));
+  };
+  $("#screen").hidden = !document.fullscreenEnabled;
+  $("#screen").onclick = async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  };
+  const touch = matchMedia("(any-pointer: coarse)").matches;
+  let pointer: number | undefined;
+  function release() {
+    pointer = undefined;
+    nav.stick(0, 0);
+    $("#joystick div").style.transform = "";
+  }
+  function walk() {
+    nav.setWalk(!nav.walking);
+    const on = nav.walking;
+    release();
+    document.body.classList.toggle("walking", on);
+    joy.hidden = !on;
+    $("#walk span").textContent = on ? "返回取景" : "自由漫游";
+    hint.textContent = !on
+      ? "拖动环顾"
+      : touch
+        ? "左侧移动 · 右侧环顾"
+        : "W A S D 移动 · 拖动环顾";
+  }
+  $("#walk").onclick = walk;
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!panel.hidden) togglePanel(false);
+      else if (nav.walking) walk();
+    }
+    if (panel.hidden && e.key === "ArrowLeft") switchView(-1);
+    if (panel.hidden && e.key === "ArrowRight") switchView(1);
+  });
+  joy.onpointerdown = (e) => {
+    if (pointer !== undefined) return;
+    pointer = e.pointerId;
+    joy.setPointerCapture(pointer);
+    stick(e);
+  };
+  function stick(e: PointerEvent) {
+    if (pointer !== e.pointerId) return;
+    const rect = joy.getBoundingClientRect();
+    let x = e.clientX - rect.left - rect.width / 2,
+      y = e.clientY - rect.top - rect.height / 2;
+    const mag = Math.max(1, Math.hypot(x, y) / 34);
+    x /= mag;
+    y /= mag;
+    nav.stick(x / 34, y / 34);
+    $("#joystick div").style.transform = "translate(" + x + "px," + y + "px)";
+  }
+  joy.onpointermove = stick;
+  joy.onlostpointercapture = (e) => {
+    if (e.pointerId === pointer) release();
+  };
+  window.addEventListener("blur", release);
+  let last = performance.now();
+  document.addEventListener("visibilitychange", () => {
+    running = !document.hidden;
+    audio.background();
+    last = performance.now();
+    dirty = true;
+  });
+  window.addEventListener("resize", () => (dirty = true));
+  canvas.addEventListener("webglcontextrestored", () => (dirty = true));
+  function frame(now: number) {
+    const dt = (now - last) / 1000;
+    last = now;
+    if (running) {
+      const moving = nav.step(dt);
+      if (motion.checked || dirty || moving || engine.needsRedraw) {
+        const stats = engine.render(motion.checked ? dt : 0, dirty || moving);
+        if (!motion.checked) $("#stats").textContent = "静态按需渲染";
+        else if (stats)
+          $("#stats").textContent =
+            stats.fps +
+            " FPS · " +
+            canvas.width +
+            "×" +
+            canvas.height +
+            " · " +
+            stats.calls +
+            " draws";
+        dirty = false;
+        if (first) {
+          first = false;
+          $("#loading").hidden = true;
+        }
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  motion.onchange = () => (dirty = true);
+  requestAnimationFrame(frame);
+}
+init().catch((error) => {
+  console.error(error);
+  $("#loading span").textContent =
+    "无法启动三维场景，请确认浏览器已启用 WebGL 2，刷新后重试。";
+});

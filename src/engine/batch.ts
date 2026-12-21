@@ -1,0 +1,52 @@
+import * as T from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+export type Point = [number, number, number];
+export class Batch {
+  private parts: T.BufferGeometry[] = [];
+  add(
+    g: T.BufferGeometry,
+    p: Point,
+    color: string,
+    kind = 0,
+    rot: Point = [0, 0, 0],
+  ) {
+    g.rotateX(rot[0]);
+    g.rotateY(rot[1]);
+    g.rotateZ(rot[2]);
+    g.translate(...p);
+    if (!g.attributes.position.array.every(Number.isFinite))
+      throw Error(JSON.stringify([g.type, p, rot]));
+    const n = g.attributes.position.count,
+      data = new Float32Array(n * 4),
+      c = new T.Color(color);
+    for (let i = 0; i < n; i++) data.set([c.r, c.g, c.b, kind], 4 * i);
+    g.setAttribute("surface", new T.BufferAttribute(data, 4));
+    this.parts.push(g);
+    if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
+  }
+  box(p: Point, size: Point, c: string, k = 0, rot?: Point) {
+    this.add(new T.BoxGeometry(...size), p, c, k, rot);
+  }
+  bar(a: Point, b: Point, r: number, c: string, k = 0, n = 8) {
+    const d = new T.Vector3(...b).sub(new T.Vector3(...a));
+    const g = new T.CylinderGeometry(r, r, d.length(), n);
+    g.applyQuaternion(
+      new T.Quaternion().setFromUnitVectors(
+        new T.Vector3(0, 1, 0),
+        d.normalize(),
+      ),
+    );
+    this.add(
+      g,
+      [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+      c,
+      k,
+    );
+  }
+  finish() {
+    const geometry = mergeGeometries(this.parts);
+    this.parts.forEach((g) => g.dispose());
+    this.parts = [];
+    return geometry;
+  }
+}
