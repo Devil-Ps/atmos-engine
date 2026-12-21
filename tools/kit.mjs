@@ -34,10 +34,24 @@ for (const [name, patch] of Object.entries(looks)) {
     JSON.stringify(profile, null, 2) + "\n",
   );
 }
+const { environments, defaultEnvironment } =
+  await import("../web3d-kit/atmos.js");
+await mkdir(outDir + "/environments", { recursive: true });
+for (const [name, patch] of Object.entries(environments)) {
+  await writeFile(
+    outDir + "/environments/" + name + ".json",
+    JSON.stringify({ ...defaultEnvironment, ...patch }, null, 2) + "\n",
+  );
+}
 if (process.argv.includes("--deploy")) {
   await cp(outDir, "dist/gallery", { recursive: true });
 }
 // Offline production tools are only included in the downloadable kit.
-for (const file of ["bake.cpp", "probes.mjs", "example-bake.mjs"]) {
+for (const file of [
+  "bake.cpp",
+  "probes.mjs",
+  "example-bake.mjs",
+  "example-daylight.mjs",
+]) {
   await cp("tools/" + file, outDir + "/tools/" + file);
 }

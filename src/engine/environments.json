@@ -1,0 +1,9 @@
+{
+  "dawn": { "hour": 6.42, "turbidity": 3.2, "cloud": 0.18 },
+  "coast": { "hour": 12, "turbidity": 2.1, "cloud": 0.04 },
+  "afternoon": { "hour": 15.75, "turbidity": 2.45, "cloud": 0.08 },
+  "marine": { "hour": 14, "turbidity": 5.2, "cloud": 0.91 },
+  "sunset": { "hour": 17.43, "turbidity": 3.9, "cloud": 0.13 },
+  "twilight": { "hour": 18.4, "turbidity": 2.7, "cloud": 0.24 },
+  "night": { "hour": 22, "turbidity": 2.1, "cloud": 0.05 }
+}

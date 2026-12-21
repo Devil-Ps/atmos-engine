@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import { bakeProbes } from "./probes.mjs";
+import { bakeProbes, bakeDaylight } from "./probes.mjs";
 
 const server = await createServer({
   configFile: false,
@@ -9,7 +9,8 @@ try {
   const { probeScene } = await server.ssrLoadModule(
     process.argv[2] ?? "/src/scene/hall.ts",
   );
-  bakeProbes(await probeScene());
+  const scene = await probeScene();
+  (scene.daylight ? bakeDaylight : bakeProbes)(scene);
 } finally {
   await server.close();
 }

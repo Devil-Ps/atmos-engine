@@ -1,3 +1,7 @@
+import { createExposureMeter } from "./exposure";
+import { createEnvironment, type EnvironmentProfile } from "./environment";
+import { skyMesh } from "./sky";
+import { hdrGLSL } from "./hdr";
 import { createArtController } from "./art";
 import { colorGrade, type Look } from "./hdr";
 import { detailStream, type DetailOptions } from "./lod";
@@ -18,6 +22,9 @@ import { createMaterials, type MaterialConfig } from "./materials";
 import type { Point } from "./batch";
 export interface Space {
   geometry: T.BufferGeometry;
+  environment?: Partial<EnvironmentProfile>;
+  /** Omit the background pass for sealed interiors with shaded windows. */
+  skyBackground?: boolean;
   detail?: DetailOptions | false;
   look?: Look;
   materials: MaterialConfig;
@@ -48,8 +55,14 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   const scene = new T.Scene();
   scene.background = new T.Color(0xadcace);
   const room = new T.Mesh(space.geometry, new T.ShaderMaterial());
+  const environment = createEnvironment(space.environment);
+  const initialSky = space.environment ? environment.sample() : null;
+  const initialLight =
+    initialSky && initialSky.solar[0] > 0
+      ? { ...space.lighting, sun: initialSky.sun }
+      : space.lighting;
   const [lighting, materials] = await Promise.all([
-    createLighting(renderer, room, space.lighting, small ? 1536 : 3072),
+    createLighting(renderer, room, initialLight, small ? 1536 : 3072),
     createMaterials(space.materials),
   ]);
   const primary =
@@ -65,6 +78,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   const floatColor =
     renderer.extensions.has("EXT_color_buffer_float") ||
     renderer.extensions.has("EXT_color_buffer_half_float");
+  const meter = createExposureMeter();
+
+  let current = space.environment ? environment.read() : null;
+  let environmentChanged = !!current;
   const grade = colorGrade(space.look);
   const packedLight = { value: 1 };
   const boundReflection = poolScissor(basin);
@@ -84,6 +101,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
         viewScale,
         packedLight,
         ...grade.uniforms,
+        ...meter.uniforms,
         ev: lighting.uniforms.ev,
         image: { value: frozen.texture },
         scatterMap: { value: scatter.texture },
@@ -118,6 +136,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     viewScale,
     mirrorScale: { value: new T.Vector2(1, 1) },
     ...grade.uniforms,
+    ...meter.uniforms,
     ...lighting.uniforms,
     ...materials.uniforms,
     packedLight,
@@ -167,10 +186,20 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   );
   edge.frustumCulled = false;
   const cached = new T.ShaderMaterial({
-    uniforms: { image: { value: temporal.target.texture } },
+    uniforms: {
+      ...grade.uniforms,
+      ...meter.uniforms,
+      ev: u.ev,
+      image: { value: temporal.target.texture },
+    },
     vertexShader: copy.material.vertexShader,
     fragmentShader:
-      "varying vec2 st;uniform sampler2D image;void main(){gl_FragColor=vec4(texture2D(image,st).rgb,1.);}",
+      hdrGLSL +
+      `varying vec2 st;uniform sampler2D image;
+       void main(){
+         vec3 v=texture2D(image,st).rgb;v*=v;
+         gl_FragColor=vec4(displayLight(v/max(vec3(.015625),1.-v)),1.);
+       }`,
     depthTest: false,
     depthWrite: false,
   });
@@ -193,7 +222,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     fragmentShader: surface,
     side: T.FrontSide,
   });
+  const sky = skyMesh(u);
+  sky.visible = !!current;
   scene.add(room);
+  if (space.skyBackground !== false) scene.add(sky);
   const pool = new T.Mesh(
     new T.PlaneGeometry(basin.width, basin.length),
     new T.ShaderMaterial({
@@ -224,13 +256,38 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     renderer.render(illumination, camera);
     renderer.setRenderTarget(null);
   }
-  bakePool();
+  if (!current) bakePool();
   const stats = new FrameWindow();
   let requestedScale = 1;
   let quality: Quality = "auto",
     scale = 1,
     frame = 0,
     paused = false;
+  const unsubscribe = environment.subscribe(() => {
+    const p = environment.read();
+    if (
+      current &&
+      Object.keys(p).every(
+        (k) => p[k as keyof typeof p] === current![k as keyof typeof p],
+      )
+    )
+      return;
+    current = p;
+    environmentChanged = true;
+  });
+  function updateEnvironment() {
+    if (!environmentChanged) return;
+    environmentChanged = false;
+    const changed = lighting.applySky(environment.sample());
+    if (changed || !sky.visible || frame === 0) {
+      const down = Math.sqrt(ior * ior - 1 + sun.y * sun.y);
+      u.sunSlope.value.set(sun.x / down, sun.z / down);
+      bakePool();
+    }
+    sky.visible = true;
+    temporal.reset();
+    frame = 0;
+  }
   let settling = false;
   let useDetail = !!primary;
   function resize() {
@@ -310,6 +367,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   }
   function restore() {
     room.geometry = space.geometry;
+    meter.reset();
     lighting.restore();
     if (primary) room.geometry = primary.geometry;
     bakePool();
@@ -322,13 +380,24 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   const dir = new T.Vector3();
   // Reduce shaded pixels during continuous input without reallocating targets.
   // View changes, quality changes and the first still frame keep full resolution.
-  function render(dt: number, moving: boolean, interactive = false) {
+  function render(
+    dt: number,
+    moving: boolean,
+    interactive = false,
+    elapsed = dt || 1 / 60,
+  ) {
     if (paused) return;
     // Apply a new scale before rendering. Resizing after a draw clears the canvas.
     if (requestedScale !== scale) {
       scale = requestedScale;
       resize();
     }
+    environment.advance(
+      Math.min(elapsed, 0.25),
+      quality === "eco" ? 3 : small ? 5 : 10,
+    );
+    meter.step(elapsed);
+    updateEnvironment();
     u.time.value += Math.min(dt, 0.08);
     renderer.info.reset();
     const redraw = moving || frame === 0 || settling;
@@ -394,6 +463,14 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
           camera.matrixWorld,
           camera.projectionMatrixInverse,
         );
+        meter.measure(
+          renderer,
+          camera,
+          frozen.texture,
+          viewScale.value,
+          packedLight.value,
+          current,
+        );
         renderer.setRenderTarget(scatter);
         renderer.render(veil, camera);
       }
@@ -406,7 +483,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       copy.material = filter ? cached : direct;
       renderer.setRenderTarget(null);
     }
-    dust.visible = quality !== "eco" && u.air.value > 0;
+    dust.visible =
+      u.sunRGB.value.x > 0.05 && quality !== "eco" && u.air.value > 0;
     renderer.render(screen, camera);
     frame++;
     const measurement = stats.sample(dt);
@@ -432,6 +510,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     camera,
     u,
     render,
+    environment,
     art: createArtController(u, () => {
       frame = 0;
       temporal.reset();
@@ -457,7 +536,14 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       return packedLight.value ? "HDR · 8 位压缩" : "HDR · 16 位浮点";
     },
     get needsRedraw() {
-      return frame === 0 || settling || temporal.pending;
+      return (
+        frame === 0 ||
+        settling ||
+        temporal.pending ||
+        meter.pending ||
+        environmentChanged ||
+        environment.playing
+      );
     },
     resetStats() {
       stats.reset();
@@ -471,12 +557,16 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       resize();
     },
     dispose() {
+      unsubscribe();
       observer.disconnect();
       primary?.dispose();
       secondary?.dispose();
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", restore);
       for (const r of [
+        meter,
+        sky.geometry,
+        sky.material,
         illumination.material,
         sunOnPool,
         materials,

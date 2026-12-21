@@ -1,3 +1,4 @@
+import { daylightField } from "../engine/transport";
 import { finishes } from "../engine/materials";
 import type { Space } from "../engine/renderer";
 import { glassPanel } from "./glass";
@@ -358,6 +359,16 @@ export function hall() {
   return b.finish();
 }
 
+// No direct light enters the sealed east wall or the roof above the frosted panels.
+const occluded: Point[] = [
+  [1, 0.49, 0.55],
+  [0, 1, 0.96],
+];
+const suns: Point[] = [
+  [-1, 0.49, 0.55],
+  [-0.5, 0.625, 0.6],
+];
+
 export function midi(): Space {
   const label = document.createElement("canvas");
   label.width = 1536;
@@ -370,6 +381,8 @@ export function midi(): Space {
   for (const y of [39, 226]) c.fillRect(135, y, 1266, 5);
   return {
     geometry: hall(),
+    environment: {},
+    skyBackground: false,
     materials: {
       sign: new T.CanvasTexture(label),
       age: import.meta.env.BASE_URL + "materials/age.webp",
@@ -380,12 +393,13 @@ export function midi(): Space {
       visibility: import.meta.env.BASE_URL + "midi.visibility",
       glass: glassPanel(),
       windows: [6, 4.6, 2.1, 6.08],
-      irradiance: {
-        url: import.meta.env.BASE_URL + "midi.rgb",
-        direction: import.meta.env.BASE_URL + "midi.dir",
-        size: [19, 10, 37] as Point,
-        extent: [18.43, 9.445, 36.445] as Point,
-      },
+      irradiance: daylightField(
+        import.meta.env.BASE_URL + "midi",
+        [19, 10, 37],
+        [18.43, 9.445, 36.445],
+        suns,
+        occluded,
+      ),
       sun: [-1, 0.49, 0.55] as Point,
     },
     pool: { depth: 1.46, width: 11.2, length: 28, level: -0.19 },
@@ -432,7 +446,10 @@ export function probeScene() {
     emitters: {
       [glass]: [1.7, 2.05, 2.25],
       [skylight]: [0.74, 1.12, 1.2],
-      [lamp]: [3.16, 1.62, 0.54],
+    },
+    daylight: {
+      suns,
+      lamps: { [lamp]: [3.16, 1.62, 0.54] },
     },
     albedos: { [deck]: [0.39, 0.35, 0.27], [tile]: [0.098, 0.295, 0.31] },
     output: "public/midi",

@@ -1,4 +1,4 @@
-# Atmos Engine v0.5 · Web 3D 美术工具包
+# Atmos Engine v0.6 · Web 3D 美术工具包
 
 为桌面和手机网页提供可复用的光照、材质、后期、相机和细节分级模块。用 TypeScript、Three.js、WebGL 2 和自写 GLSL 渲染，C++ 在离线阶段烘焙间接光。首个空间 **Bains du Midi** 为原创程序化建筑。模型、材质噪声、光照和环境音均在本项目生成，纹理细节来自四组 CC0 材质，运行时无需第三方资源服务器。
 
@@ -15,6 +15,18 @@
 在设置里固定同一个机位，逐个切换「漫反射补光」「体积光」「水面反射」。观察窗边瓷砖的颜色、远端光束和屋架倒影。关掉「水波与浮尘」可以按需重绘，系统开启减少动态效果时默认关闭水波。
 
 [手机竖屏](docs/mobile.jpg) · [拱窗机位](docs/windows.jpg) · [参考站观察和原理](docs/rendering.md)
+
+## v0.6 环境照明
+
+[独立光照实验室](https://devil-ps.github.io/atmos-engine/gallery/sky.html) · [室内日落](https://devil-ps.github.io/atmos-engine/?view=5&sky=sunset&environment=1) · [夜间近景](https://devil-ps.github.io/atmos-engine/?view=7&sky=night) · [控制器与烘焙接口](docs/kit.md#v06-环境控制器)
+
+![天空与昼夜](docs/environment.jpg)
+
+- 环境库含破晓、海岸正午、晴朗午后、海雾、日落、暮光、夜晚七套 JSON。点「天空与昼夜」查看太阳高度，拖动时间或播放。场景可传入 `?hour=16.5` 或 `?sky=twilight`，`&environment=1` 自动打开面板。
+- 环境控制器按当地太阳时、日序、纬度和朝向计算日照，驱动天空、直射阴影、间接光、空气透视与水面光照。采用大气单次散射近似。模型边界见[渲染说明](docs/rendering.md)。
+- 分开烘焙天光、人工照明与各方向太阳的漫反射。合成保留方向信息，GPU 仍读取两张 3D 纹理。自定义项目可在独立包中运行 `tools/example-daylight.mjs`。
+- 亮度测量与适应在 GPU 端执行。转换机位时阴影下的曝光缓慢上升，直视亮窗时更快压低曝光。设置里可关掉自动曝光，继续手动控制。
+- 复制工具包内的 `sky.html`、`sky.js`、`terrace.js` 和资源目录，即可在其他网站接入独立环境面板，使用时保留引擎与第三方许可。旧的美术编辑器和 JSON 配置仍可用。[手机面板](docs/environment-mobile.jpg) · [性能与测试条件](docs/performance.md)
 
 ## v0.5 更新
 
@@ -92,4 +104,4 @@ npm test
 4. 在场景模块导出 probeScene()，用同一套几何与主光参数生成间接光。改动建筑尺寸、开窗或主光后同步修改光照场映射，重跑烘焙。泳馆几何改动后另运行 npm run contact 更新遮蔽场。当前着色器对泳池形状、部分材质和房间尺寸仍有假设，详见原理文档。
 5. 以 npm run build 和 npm test 为最低回归检查。更换场景后同步更新视图断言。仓库内的 .agents/skills/atmos-web3d/SKILL.md 提供复用流程。
 
-当前编辑器只处理美术参数。烘焙输入要求带 surface 属性的三角网格。未发布 npm 包，尚无 iOS 真机数据。
+当前编辑器处理美术和环境参数。烘焙输入要求带 surface 属性的三角网格。未发布 npm 包，尚无 iOS 真机数据。

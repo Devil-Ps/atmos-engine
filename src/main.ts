@@ -1,3 +1,5 @@
+import { mountEnvironmentEditor } from "./engine/environment-editor";
+import { environments } from "./engine/environment";
 import { mountArtEditor } from "./engine/editor";
 import "./style.css";
 import { createRenderer, type Quality } from "./engine/renderer";
@@ -10,7 +12,17 @@ const $ = <E extends HTMLElement = HTMLElement>(s: string) =>
 const canvas = $<HTMLCanvasElement>("canvas");
 const input = (id: string) => $<HTMLInputElement>("#" + id);
 async function init() {
-  const engine = await createRenderer(canvas, midi());
+  const scene = midi();
+  const params = new URLSearchParams(location.search);
+  const climate = params.get("sky") as keyof typeof environments;
+  if (Object.hasOwn(environments, climate))
+    scene.environment = environments[climate];
+  if (params.has("hour")) {
+    const hour = Number(params.get("hour"));
+    if (Number.isFinite(hour) && hour >= 0 && hour <= 24)
+      scene.environment = { ...scene.environment, hour };
+  }
+  const engine = await createRenderer(canvas, scene);
   const nav = navigation(engine.camera, canvas, views, walkable);
   const audio = ambience();
   const panel = $("aside"),
@@ -61,6 +73,11 @@ async function init() {
     panel.hidden = !open;
     if (open) showDetail();
     $("#tune").setAttribute("aria-expanded", String(open));
+  }
+  mountEnvironmentEditor($("#environment"), engine.environment);
+  if (params.get("environment") === "1") {
+    $<HTMLDetailsElement>("#daylight").open = true;
+    togglePanel(true);
   }
   const editor = mountArtEditor($("#controls"), engine.art);
   engine.art.subscribe(() => {
@@ -196,6 +213,7 @@ async function init() {
           motion.checked ? dt : 0,
           dirty || moving,
           moving && !dirty,
+          dt,
         );
         if (!panel.hidden) showDetail();
         if (!motion.checked) $("#stats").textContent = "静态按需渲染";

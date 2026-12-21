@@ -1,11 +1,14 @@
 import * as T from "three";
 import type { Point } from "./batch";
-import { probes, sunDepth, visibility } from "./textures";
+import { loadTransport, type Irradiance } from "./transport";
+import type { SkySample } from "./environment";
+import { skyGLSL } from "./sky";
+import { sunDepth, visibility } from "./textures";
 
 export interface LightingConfig {
   sun: Point;
   room: Point;
-  irradiance?: { direction?: string; url: string; size: Point; extent: Point };
+  irradiance?: Irradiance;
   visibility?: string;
   glass?: T.Texture;
   exposure?: number;
@@ -29,16 +32,23 @@ export async function createLighting(
   size: number,
 ) {
   const field = config.irradiance;
-  const [bounce, contact, direction] = await Promise.all([
-    field ? probes(field.url, field.size) : null,
+  const [transport, contact] = await Promise.all([
+    field ? loadTransport(field) : null,
     config.visibility ? visibility(config.visibility) : null,
-    field?.direction ? probes(field.direction, field.size) : null,
   ]);
+  const bounce = transport?.bounce ?? null,
+    direction = transport?.direction ?? null;
   const light = new T.Vector3(...config.sun).normalize();
   const bounds = new T.Vector3(...config.room);
-  const bake = () => sunDepth(renderer, room, light, size, bounds);
-  let shadow = bake();
+  const shadow = sunDepth(renderer, room, light, size, bounds);
   const uniforms = {
+    skyDirection: { value: light.clone() },
+    sunRGB: { value: new T.Vector3(1, 1, 1) },
+    skyRGB: { value: new T.Vector3(1, 1, 1) },
+    weatherSky: { value: new T.Vector4(2, 0, 1, 0) },
+    lampScale: { value: 1 },
+    useSky: { value: 0 },
+    probeTint: { value: new T.Vector3(1, 1, 1) },
     openSky: { value: contact },
     occlusion: { value: contact ? 1 : 0 },
     panel: { value: config.glass ?? null },
@@ -70,22 +80,43 @@ export async function createLighting(
   };
   return {
     uniforms,
+    applySky(sample: SkySample) {
+      const { sun, sky, solar, daylight, lamps, dusk, cloud, turbidity } =
+        sample;
+      uniforms.skyDirection.value.set(...sun);
+      uniforms.sunRGB.value.set(...solar);
+      uniforms.skyRGB.value.set(...sky);
+      uniforms.weatherSky.value.set(turbidity, cloud, daylight, dusk);
+      uniforms.lampScale.value = lamps;
+      uniforms.useSky.value = 1;
+      if (!field?.daylight) uniforms.probeTint.value.set(...sky);
+      transport?.update(sample);
+      // No direct light below the horizon. Keep a valid projection and skip
+      // all night-time shadow passes. The next sunrise refreshes it.
+      if (
+        solar[0] <= 0 ||
+        light.distanceToSquared(uniforms.skyDirection.value) < 1e-10
+      )
+        return false;
+      light.copy(uniforms.skyDirection.value);
+      shadow.update();
+      return true;
+    },
     restore() {
-      shadow.target.dispose();
-      shadow = bake();
-      uniforms.depthMap.value = shadow.target.depthTexture;
-      uniforms.sunMatrix.value = shadow.matrix;
+      shadow.update();
     },
     dispose() {
-      shadow.target.dispose();
-      bounce?.dispose();
-      direction?.dispose();
+      shadow.dispose();
+      transport?.dispose();
       contact?.dispose();
       config.glass?.dispose();
     },
   };
 }
-export const lightingGLSL = `
+export const lightingGLSL =
+  skyGLSL +
+  `
+uniform vec3 probeTint;
 uniform highp sampler2DShadow depthMap;
 uniform float fine;
 uniform highp sampler3D probes,momentMap;
@@ -93,7 +124,7 @@ uniform float directionality,bounceStrength,fogDensity;
 uniform vec3 skyTint;
 uniform float warmth;
 uniform float ambient;
-vec3 solarTint(){return vec3(1.+.32*warmth,1.-.1*abs(warmth),1.-.47*warmth);}
+vec3 solarTint(){return sunRGB*vec3(1.+.32*warmth,1.-.1*abs(warmth),1.-.47*warmth);}
 uniform mat4 sunMatrix;
 uniform vec3 light,extent;
 uniform float clipWater,time,air,gi,softness,sunPower,glazing;
@@ -132,7 +163,7 @@ vec3 transmission(vec3 p){
 }
 vec3 haze(vec3 color,vec3 p){
  float fog=1.-exp(-fogDensity*distance(p,cameraPosition));
- return mix(color,vec3(.25,.32,.36)*solarTint(),fog);
+ return mix(color,vec3(.25,.32,.36)*skyRGB,fog);
 }
 float ggx(vec3 n,vec3 v,vec3 l,float rough){
  vec3 h=normalize(v+l);
@@ -177,10 +208,11 @@ vec3 shade(Finish m,int k,vec3 geometric,vec3 v){
  float contact=smoothstep(.17,.91,vis);
  ao*=mix(1.,.24+.76*contact,occlusion);
  float skylight=pow(sat(.85*n.x+.18*n.y+.18),2.)*exp(-.13*(P.x+halfRoom.x));
- vec3 indirect=vec3(.012,.018,.026)+bounce*gi*bounceStrength+skyTint*skylight+vec3(.102,.138,.15)*max(n.y,0.);
+ vec3 indirect=bounce*gi*bounceStrength*probeTint+skyRGB*(vec3(.012,.018,.026)+skyTint*skylight+vec3(.102,.138,.15)*max(n.y,0.));
+ if(glazing<.5&&useSky>.5)indirect+=skyRGB*skyTint*(.14+.31*max(n.y,0.));
  // Cool pool bounce below the sunny opening, warm light from the hanging shades.
  float poolSpill=step(.01,basin.x)*exp(-.67*abs(P.y-1.))*sat(-n.x*sign(P.x))*(1.-smoothstep(basin.y-2.,basin.y+1.,abs(P.z)));
- indirect+=vec3(.017,.124,.121)*poolSpill*gi;
+ indirect+=vec3(.017,.124,.121)*poolSpill*gi*skyRGB;
  vec3 radiance=indirect*ambient*albedo*ao;
  if(sun*nl>0.)radiance+=sun*nl*sunPower*solarTint()*transmission(P)*(albedo+ggx(n,v,light,rough));
  if(clipWater < -10. && (k==2||k==3||k==4||k==10)){
@@ -196,21 +228,21 @@ vec3 shade(Finish m,int k,vec3 geometric,vec3 v){
   if(k==10){
    vec3 alloy=mix(vec3(.62,.28,.065),vec3(.063,.18,.13),.74*wear);
    float glint=pow(max(0.,r.y),12.)+pow(max(0.,r.x),18.);
-   radiance+=alloy*(.16+window*1.2+strip+.43*fres+1.45*glint)*(.49+grit*.32+.43*f);
+   radiance+=skyRGB*alloy*(.16+window*1.2+strip+.43*fres+1.45*glint)*(.49+grit*.32+.43*f);
   }else{
    wet=k==4?.62:wet;
    float polished=(k==4?.33:.014)+fres*.36;
    float gloss=(.28+.95*wet)*(.94-.62*rough)*(.43+.57*ao);
-   radiance+=vec3(.97,.96,.84)*polished*(.094+window*1.9+strip*.42)*(.67+grit*.41)*gloss;
+   radiance+=skyRGB*vec3(.97,.96,.84)*polished*(.094+window*1.9+strip*.42)*(.67+grit*.41)*gloss;
    if(k==3 && r.x<-.08 && window>.0){
     vec2 hit=windowUV(P+r*(-halfRoom.x-P.x)/r.x);
     vec2 lattice=abs(fract(hit*8.)-.5);
     float sash=1.-smoothstep(.31,.49,max(lattice.x,lattice.y));
-    radiance+=textureLod(panel,hit,4.).rgb*sash*window*gloss*(.07+fres*.62);
+    radiance+=skyRGB*textureLod(panel,hit,4.).rgb*sash*window*gloss*(.07+fres*.62);
    }
   }
  }
- if(k==6)radiance=vec3(3.16,1.62,.54);
+ if(k==6)radiance=lampScale*vec3(3.16,1.62,.54);
  return radiance;
 }
 `;

@@ -66,7 +66,7 @@ void main(){
  #endif
  float tileTone=wall?.71:1.;
  vec3 tileColor=mix(vec3(.051,.171,.168),vec3(.138,.302,.249),smoothstep(.05,.86,rim));
- vec3 floorLight=tileTone*tileColor*(.285+tint*(1.6+focus*1.7))*(1.-.76*lane-.21*seam);
+ vec3 floorLight=tileTone*tileColor*(.285*skyRGB+tint*(1.6+focus*1.7))*(1.-.76*lane-.21*seam);
  #ifdef LIGHT_WATER
  // Compact approximation of Beer attenuation over short paths.
  vec3 optical=absorption*path;
@@ -74,9 +74,9 @@ void main(){
  #else
  vec3 through=exp(-absorption*path);
  #endif
- vec3 under=mix(vec3(.011,.085,.096),floorLight,through);
+ vec3 under=mix(skyRGB*vec3(.011,.085,.096),floorLight,through);
  vec2 uv=vec2(screen.x,1.-screen.y)+slope*vec2(.29,.44)*(.48+v.y);
- vec3 reflected=mix(vec3(.07,.112,.138),readLight(texture2D(mirror,clamp(uv,.003,.997)*mirrorScale).rgb),reflections);
+ vec3 reflected=mix(skyRGB*vec3(.07,.112,.138),readLight(texture2D(mirror,clamp(uv,.003,.997)*mirrorScale).rgb),reflections);
  float f0=(ior-1.)/(ior+1.);
  float grazing=1.-sat(dot(v,n));
  float g2=grazing*grazing;

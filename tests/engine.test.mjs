@@ -322,10 +322,11 @@ test(
       () => document.querySelector("canvas").width === 320,
     );
     const buttons = await page
-      .locator("footer button")
+      .locator("body > footer button")
       .evaluateAll((list) =>
         list.map((b) => b.getBoundingClientRect().toJSON()),
       );
+    assert.equal(buttons.length, 3);
     assert.ok(
       buttons.every(
         (b) => b.width >= 44 && b.height >= 44 && b.left >= 0 && b.right <= 320,

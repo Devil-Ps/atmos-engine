@@ -1,3 +1,4 @@
+import { adaptationGLSL } from "./exposure";
 import { Vector2, Vector3 } from "three";
 import type { Point } from "./batch";
 
@@ -19,7 +20,9 @@ export function colorGrade(look: Look = {}) {
 
 // Linear lighting until the last display transform. On bandwidth-limited GPUs,
 // encode 0..8 in RGBA8 with extra precision in shadows. Alpha is independent.
-export const hdrGLSL = `
+export const hdrGLSL =
+  adaptationGLSL +
+  `
 uniform float ev, packedLight, bloom;
 uniform vec3 balance;
 uniform vec2 grade;
@@ -29,7 +32,8 @@ vec3 storeLight(vec3 c){
 }
 vec3 readLight(vec3 c){return packedLight>.5?c*c*8.:c;}
 vec3 displayLight(vec3 light){
- vec3 v=max(light*balance*ev-.006,0.);
+ float gain=autoMeter>.5?exp2(adaptedEV()):1.;
+ vec3 v=max(light*balance*gain*ev-.006,0.);
  // Soft highlight shoulder with a small desaturation above diffuse white.
  float peak=max(v.r,max(v.g,v.b));
  v=mix(v,vec3(dot(v,vec3(.24,.68,.08))),.17*smoothstep(1.6,6.,peak));

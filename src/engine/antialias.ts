@@ -103,6 +103,12 @@ uniform sampler2D image,scatterMap,historyMap,backdropDepth;
 uniform mat4 reprojection;
 uniform float historyWeight,reproject;
 uniform vec2 resolution,jitter;
+// Compress linear HDR for the 8-bit history. Tone map after reconstruction
+// so that a changing eye adaptation never invalidates static geometry.
+vec3 historyColor(vec3 c,vec3 veil){
+ vec3 v=readLight(c)+veil;
+ return sqrt(v/(1.+v));
+}
 float logDepth(float d){return clamp(-log2(max(1.-d+.000556,.000556))/11.,0.,1.);}
 void main(){
  vec4 center=texture2D(image,st);
@@ -110,7 +116,7 @@ void main(){
  if(center.a<.995){gl_FragColor=vec4(0.);return;}
  float z=texture2D(backdropDepth,st).r;
  vec3 veil=texture2D(scatterMap,st).rgb;
- vec3 color=sceneColor(center.rgb,veil);
+ vec3 color=historyColor(center.rgb,veil);
  float weight=historyWeight;
  vec2 prev=st;
  float expected=z;
@@ -130,7 +136,7 @@ void main(){
      for(int i=0;i<4;i++){
        vec2 dir=i<2?vec2(i==0?1.:-1.,0.):vec2(0.,i==2?1.:-1.);
        vec4 tap=texture2D(image,st+dir/resolution);
-       vec3 c=tap.a>.99?sceneColor(tap.rgb,veil):color;
+       vec3 c=tap.a>.99?historyColor(tap.rgb,veil):color;
        lo=min(lo,c);hi=max(hi,c);
      }
      old.rgb=clamp(old.rgb,lo-.014,hi+.014);

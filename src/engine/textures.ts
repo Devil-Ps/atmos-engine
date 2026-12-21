@@ -40,13 +40,6 @@ export function sunDepth(
     0.1,
     3 * radius,
   );
-  sun.position
-    .copy(dir)
-    .normalize()
-    .multiplyScalar(1.5 * radius);
-  sun.position.y += bounds.y * 0.5;
-  sun.lookAt(0, bounds.y * 0.5, 0);
-  sun.updateMatrixWorld();
   const target = new T.WebGLRenderTarget(side, side, {
     depthTexture: new T.DepthTexture(side, side),
   });
@@ -60,16 +53,30 @@ export function sunDepth(
     fragmentShader: `varying float kind;void main(){if(abs(kind-5.)<.1 || abs(kind-7.)<.1)discard;gl_FragColor=vec4(1.);}`,
   });
   const caster = new T.Mesh(mesh.geometry, material);
-  renderer.setRenderTarget(target);
-  renderer.render(caster, sun);
-  renderer.setRenderTarget(null);
-  material.dispose();
+  const matrix = new T.Matrix4();
+  function update() {
+    sun.position
+      .copy(dir)
+      .normalize()
+      .multiplyScalar(1.5 * radius);
+    sun.position.y += bounds.y * 0.5;
+    sun.lookAt(0, bounds.y * 0.5, 0);
+    sun.updateMatrixWorld();
+    matrix.multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse);
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    renderer.render(caster, sun);
+    renderer.setRenderTarget(previous);
+  }
+  update();
   return {
     target,
-    matrix: new T.Matrix4().multiplyMatrices(
-      sun.projectionMatrix,
-      sun.matrixWorldInverse,
-    ),
+    matrix,
+    update,
+    dispose() {
+      material.dispose();
+      target.dispose();
+    },
   };
 }
 

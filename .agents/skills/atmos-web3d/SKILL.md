@@ -12,3 +12,5 @@ description: 基于本仓库的 Atmos WebGL2 渲染器制作或迭代可漫游�
 
 - 新网页可用 npm run build:kit 导出独立引擎。参考 examples/gallery，改源码后运行 npm run build 与 npm test。不要在 dist 或 web3d-kit 中直接修改生成文件。
 - 为新空间规划地面和高位机位，配置 orbit 和 detail，统一画质设置，按 docs/aerial.md 对照全精度截图。灯光、后期、材质优先通过 art 控制器与版本化配置共享，检查 JSON 往返。
+
+- 需要环境照明时，参照 examples/gallery/sky.js 与 tools/example-daylight.mjs，复用 environment 控制器和环境 JSON。检查太阳时间、北向、方向样本、灯具分组和 GI 数据是否与建筑匹配。使用已有场景时不要复用其他网格的探针。分别验收室内和室外曝光过渡，锁定曝光后对照远近细节。

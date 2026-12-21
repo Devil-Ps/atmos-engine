@@ -95,7 +95,7 @@ V trace(V p,V d,V sun,V power,V sky,int bounces){
     p=p+d*t+n*.001f;
     weight=weight*f.reflectance;
     float nl=n.dot(sun);
-    if(nl>0){
+    if(nl>0 && power.dot(power)>0){
       float distance=1e9f;
       int blocker=closest(p,sun,distance);
       if(blocker<0||faces[blocker].window)sum=sum+weight*power*nl;

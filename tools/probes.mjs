@@ -88,3 +88,32 @@ export function bakeProbes(scene, executable = "./tools/bake") {
     "bytes",
   );
 }
+
+// Independent linear light transport bases. Unlit emissive surfaces still
+// terminate paths (tiny values round to zero in the RGBA8 output).
+export function bakeDaylight(scene, executable) {
+  const { daylight, output, emitters = {} } = scene;
+  const off = [0, 0, 0];
+  const dark = Object.fromEntries(
+    Object.keys({ ...emitters, ...daylight.lamps }).map((id) => [
+      id,
+      [1e-12, 0, 0],
+    ]),
+  );
+  const bake = (suffix, overrides) =>
+    bakeProbes(
+      {
+        ...scene,
+        power: off,
+        sky: off,
+        emitters: dark,
+        ...overrides,
+        output: output + suffix,
+      },
+      executable,
+    );
+  bake("", { sky: scene.sky, emitters: { ...dark, ...emitters } });
+  bake("-lamps", { emitters: { ...dark, ...daylight.lamps } });
+  for (const [index, sun] of daylight.suns.entries())
+    bake("-sun" + index, { sun, power: daylight.power ?? [3.9, 2.94, 1.8] });
+}

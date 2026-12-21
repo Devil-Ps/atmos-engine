@@ -54,15 +54,15 @@ void main(){
  if(k==5||k==9){
    vec2 q=k==5?windowUV(P):vec2(P.x/7.76+.5,fract((P.z+.5*roomSize.z)/windows.x));
    vec3 pane=glazing>.5?texture2D(panel,q).rgb:vec3(1.);
-   vec3 colored=pane*pane*vec3(1.53,1.61,1.65);
+   vec3 colored=skyRGB*pane*pane*vec3(1.53,1.61,1.65);
    if(k==5){
     float clear=1.-smoothstep(.42,.64,q.y);
     float trees=smoothstep(.38,.72,fbm(uv*.69)+.32*(3.55-P.y));
-    vec3 sky=mix(vec3(2.5,2.42,1.94),vec3(.14,.29,.15),trees);
+    vec3 sky=mix(useSky>.5?skyRadiance(-v):vec3(2.5,2.42,1.94),skyRGB*vec3(.14,.29,.15),trees);
     colored=mix(colored,sky,.84*clear);
    }
    colored*=.75+.44*noise(uv*65.)+.19*noise(uv*7.);
-   gl_FragColor=vec4(storeLight(haze(colored*solarTint(),P)),1.);return;
+   gl_FragColor=vec4(storeLight(haze(colored,P)),1.);return;
  }
  vec3 geometric=n;
 
@@ -92,11 +92,11 @@ void main(){
  vec3 delta=(shadowUV(cameraPosition+ray)-start)/float(samples);
  float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
  float lit=0.;
- if(air>.0){
+ if(air>.0&&sunRGB.r>0.){
   for(int i=0;i<samples;i++)lit+=depthAt(start+(float(i)+jitter)*delta);
  }
  float phase=.94+2.56*pow(max(dot(normalize(ray),light),0.),5.);
- vec3 shafts=solarTint()*vec3(1.,.745,.415)*phase*lit/float(samples)*(1.-exp(-.064*len))*air;
+ vec3 shafts=(sunPower/5.85)*solarTint()*vec3(1.,.745,.415)*phase*lit/float(samples)*(1.-exp(-.064*len))*air;
 
  // Four taps at reduced resolution. Keep bright windows luminous without
  // letting tiny specular outliers overwhelm the light shafts.

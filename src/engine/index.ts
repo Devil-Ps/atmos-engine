@@ -1,3 +1,18 @@
+export { createExposureMeter, adaptationGLSL } from "./exposure";
+export { skyGLSL } from "./sky";
+export { loadTransport } from "./transport";
+export { mountEnvironmentEditor } from "./environment-editor";
+export {
+  createEnvironment,
+  sampleSky,
+  validateEnvironment,
+  defaultEnvironment,
+  environments,
+  type EnvironmentController,
+  type EnvironmentProfile,
+  type SkySample,
+} from "./environment";
+export { daylightField, type Irradiance, type ProbePair } from "./transport";
 export {
   presets,
   validateProfile,
@@ -47,6 +62,7 @@ export async function mountSpace(
   }
   const nav = navigation(engine.camera, canvas, views, () => false, wake);
   const unsubscribe = engine.art.subscribe(refresh);
+  const unwatch = engine.environment.subscribe(wake);
   const observer = new ResizeObserver(refresh);
   observer.observe(canvas);
   const intersection = new IntersectionObserver(([entry]) => {
@@ -59,16 +75,18 @@ export async function mountSpace(
   function frame(now: number) {
     raf = 0;
     if (disposed || !visible || document.hidden) return;
-    const changed = nav.step(Math.max(0.001, (now - last) / 1000));
+    const dt = Math.max(0.001, (now - last) / 1000);
+    const changed = nav.step(dt);
     last = now;
     if (dirty || changed || engine.needsRedraw) {
-      engine.render(0, dirty || changed, !dirty && changed);
+      engine.render(0, dirty || changed, !dirty && changed, dt);
       dirty = false;
     }
     if (changed || engine.needsRedraw) wake();
   }
   wake();
   return {
+    environment: engine.environment,
     art: engine.art,
     show(index: number) {
       refresh();
@@ -98,6 +116,7 @@ export async function mountSpace(
     },
     dispose() {
       unsubscribe();
+      unwatch();
       disposed = true;
       observer.disconnect();
       intersection.disconnect();
