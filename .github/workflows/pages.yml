@@ -55,11 +55,15 @@ jobs:
           path: dist
       - name: Update the Pages source branch
         run: |
-          rsync -a --delete --exclude=.git/ dist/ published/
+          # Probe grids can change every byte without changing size or timestamp.
+          rsync -ac --delete --exclude=.git/ dist/ published/
           cd published
           touch .nojekyll
           echo "$GITHUB_SHA" > revision.txt
           git add -A
+          while IFS= read -r -d '' asset; do
+            git show ":${asset#../dist/}" | cmp - "$asset"
+          done < <(find ../dist -type f -print0)
           if ! git diff --cached --quiet; then
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish Atmos $GITHUB_SHA"
             git push origin HEAD:gh-pages
