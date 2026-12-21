@@ -8,7 +8,7 @@
 
 [在线体验 · GitHub Pages](https://devil-ps.github.io/atmos-engine/)
 
-推送到 `main` 会触发 [GitHub Actions](https://github.com/Devil-Ps/atmos-engine/actions/workflows/pages.yml)。工作流用 Node 24 构建，成功后将 `dist` 同步到 `gh-pages` 分支，再请求 GitHub Pages 发布。仓库的 Pages 来源应保留为 `gh-pages` 根目录。请在 `main` 修改源码，发布分支由工作流管理。[线上版本](https://devil-ps.github.io/atmos-engine/revision.txt) 记录对应的源码提交。
+推送到 `main` 会触发 [GitHub Actions](https://github.com/Devil-Ps/atmos-engine/actions/workflows/pages.yml)。工作流用 Node 24 构建，成功后将 `dist` 同步到 `gh-pages` 分支，等待 GitHub Pages 发布并核对线上版本。仓库的 Pages 来源应保留为 `gh-pages` 根目录。请在 `main` 修改源码，发布分支由工作流管理。[线上版本](https://devil-ps.github.io/atmos-engine/revision.txt) 记录对应的源码提交。
 
 拖动画面环顾，左右箭头切换五个机位。点「自由漫游」后用 WASD 或左下摇杆沿池边行走。点「返回取景」或按 Esc 回到机位。右上角可开环境声、设置画质和切换全屏。浏览器不支持全屏时会隐藏按钮。
 

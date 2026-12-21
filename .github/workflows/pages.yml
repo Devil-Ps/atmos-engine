@@ -59,8 +59,31 @@ jobs:
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish Atmos $GITHUB_SHA"
             git push origin HEAD:gh-pages
           fi
-      # Pushes made by GITHUB_TOKEN do not automatically start a Pages build.
-      - name: Request a GitHub Pages build
+      - name: Check for a Pages build and start one if needed
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+        run: |
+          # Allow the branch publisher to enqueue its build before requesting one.
+          sleep 10
+          source=$(git -C published rev-parse HEAD)
+          api="repos/$GITHUB_REPOSITORY/pages/builds"
+          latest=$(gh api "$api/latest" --jq 'select(.status != "errored") | .commit')
+          if [[ "$latest" != "$source" ]]; then
+            gh api --method POST "$api"
+          fi
+      - name: Verify the public site serves this revision
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          site=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)
+          for attempt in {1..30}; do
+            url="${site%/}/revision.txt?run=$GITHUB_RUN_ID&try=$attempt"
+            if [[ "$(curl -fsSL --max-time 10 "$url")" == "$GITHUB_SHA" ]]; then
+              echo "Published $GITHUB_SHA to $site" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The live Pages revision did not match $GITHUB_SHA"
+          exit 1
