@@ -73,6 +73,7 @@ for (const file of [
   "example-daylight.mjs",
   "surface-maps.mjs",
   "urban-map.mjs",
+  "canopy-map.mjs",
 ]) {
   await cp("tools/" + file, outDir + "/tools/" + file);
 }

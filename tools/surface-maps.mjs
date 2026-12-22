@@ -1,6 +1,7 @@
 // Periodic scalar fields, sampled at texel centres. No input images or network.
 import { execFileSync } from "node:child_process";
-const N = 384,
+const hd = process.argv.includes("--hd");
+const N = hd ? 1024 : 384,
   data = new Uint8Array(N * N * 3),
   height = new Float32Array(N * N);
 let seed = 135731;
@@ -28,7 +29,11 @@ const field = (period) => {
   };
 };
 const octaves = [3, 6, 12, 24, 48, 96, 192].map(field);
-const byte = (x) => Math.min(255, Math.max(0, Math.round(x * 63) * 4));
+const pores = hd ? field(384) : null,
+  grit = hd ? field(512) : null;
+const byte = hd
+  ? (x) => Math.round(255 * Math.min(1, Math.max(0, x)))
+  : (x) => Math.min(255, Math.max(0, Math.round(x * 63) * 4));
 for (let y = 0; y < N; y++)
   for (let x = 0; x < N; x++) {
     const i = x + N * y;
@@ -40,6 +45,17 @@ for (let y = 0; y < N; y++)
       0.39 * g +
       0.18 * random() -
       0.34 * Number(g < 0.21);
+    if (hd) {
+      const pore = pores(x, y),
+        grain = grit(x, y);
+      // Porous patches accumulate small pits, harder inclusions stand proud.
+      height[i] =
+        height[i] * 0.75 +
+        0.32 * (pore - 0.5) +
+        0.19 * (grain - 0.5) -
+        0.36 * Number(pore < 0.12 + 0.16 * b) +
+        0.24 * Number(grain > 0.84);
+    }
     data[3 * i + 2] = byte(
       0.5 +
         1.32 *

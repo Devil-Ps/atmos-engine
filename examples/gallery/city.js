@@ -1,32 +1,38 @@
-import { mountSpace, filmLooks } from "./atmos.js";
-import { createDistrict, cityViews, cityLight } from "./district.js";
+import { mountSpace, filmLooks, weatherPresets } from "./atmos.js";
+import { createCityScene } from "./city-scene.js";
+import { cityViews, cityLight } from "./district.js";
 const el = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const nav = document.querySelector("nav");
 try {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const motion = params.get("traffic");
-  const scene = createDistrict({
-    gi: true,
+  for (const [id, key, values] of [
+    ["sun", "sky", cityLight],
+    ["weather", "weather", weatherPresets],
+    ["film", "film", filmLooks],
+    ["quality", "quality", { auto: 1, eco: 1, high: 1 }],
+  ]) {
+    const value = params.get(key);
+    if (Object.hasOwn(values, value)) el(id).value = value;
+  }
+  const { scene, views, quality } = createCityScene({
+    version: 1,
+    preset: "palma",
+    sky: el("sun").value,
+    weather: el("weather").value,
+    quality: el("quality").value,
+    film: el("film").value,
+    animated: !reduced.matches,
     traffic: {
       playing: motion === "on" || (!reduced.matches && motion !== "off"),
     },
   });
-  const film = params.get("film");
-  if (Object.hasOwn(filmLooks, film)) scene.look.film = film;
-  el("film").value = scene.look.film;
-  const sky = params.get("sky");
-  if (Object.hasOwn(cityLight, sky)) {
-    Object.assign(scene.environment, cityLight[sky]);
-    el("sun").value = sky;
-  }
-  const quality = params.get("quality");
-  if (["auto", "eco", "high"].includes(quality)) el("quality").value = quality;
   const app = await mountSpace(
     document.querySelector("canvas"),
     scene,
-    cityViews,
-    el("quality").value,
+    views,
+    quality,
   );
   const traffic = app.traffic;
   const button = el("traffic");
@@ -43,6 +49,7 @@ try {
   const stop = traffic.subscribe(reflectPlayback);
   const onMotion = () => {
     if (reduced.matches) traffic.pause();
+    app.weather.setAnimated(!reduced.matches);
   };
   reduced.addEventListener("change", onMotion);
   reflectPlayback();
@@ -64,7 +71,9 @@ try {
       Math.max(1, parseInt(params.get("view"), 10) || 1),
     ) - 1,
   );
-  el("sun").onchange = (e) => app.environment.set(cityLight[e.target.value]);
+  el("sun").onchange = (e) =>
+    app.environment.set({ hour: cityLight[e.target.value].hour });
+  el("weather").onchange = (e) => app.weather.set(e.target.value);
   el("film").onchange = (e) => app.setLook({ film: e.target.value });
   el("quality").onchange = (e) => app.setQuality(e.target.value);
   el("plus").onclick = () => app.orbit.zoom(0.79);

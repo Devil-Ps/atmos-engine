@@ -1,3 +1,4 @@
+import { screenLightGLSL } from "./screen-light";
 import { pbrGLSL } from "./pbr-shader";
 import { materialGLSL, bumpGLSL } from "./materials";
 import { lightingGLSL, shadeGLSL } from "./lighting";
@@ -98,6 +99,7 @@ export const atmosphere =
 uniform sampler2D backdropDepth;
 uniform mat4 inverseVP;
 uniform int samples;
+${screenLightGLSL}
 void main(){
  vec2 uv=st;
  float depth=texture2D(backdropDepth,uv*viewScale).r;
@@ -130,7 +132,11 @@ void main(){
    float luminance=dot(c,vec3(.23,.68,.09));
    glow+=min(c,vec3(3.))*smoothstep(.62,1.85,luminance)*step(.99,tap.a);
  }
- gl_FragColor=vec4(shafts*.42+glow*(.25*bloom),1.);
+ vec4 fill=vec4(0.,0.,0.,1.);
+ #ifdef SCREEN_TAPS
+ fill=gatherLight(uv,ray,depth);
+ #endif
+ gl_FragColor=vec4(shafts*.42+glow*(.25*bloom)+fill.rgb,fill.a);
 }`;
 export const copyScreen =
   hdrGLSL +
@@ -142,7 +148,8 @@ uniform vec2 viewScale;
 void main(){
  vec4 c=texture2D(image,st*viewScale);
  if(c.a<.01){gl_FragColor=vec4(0.,0.,0.,1.);return;}
- gl_FragColor=vec4(sceneColor(c.rgb,texture2D(scatterMap,st).rgb),1.);
+ vec4 fill=texture2D(scatterMap,st);
+ gl_FragColor=vec4(displayLight(readLight(c.rgb)*fill.a+fill.rgb),1.);
 }`;
 
 export { common };

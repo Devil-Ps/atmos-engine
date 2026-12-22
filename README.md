@@ -1,4 +1,4 @@
-# Atmos Engine v0.9.0 · Web 3D 美术工具包
+# Atmos Engine v1.0.0 · Web 3D 美术工具包
 
 为桌面和手机网页提供可复用的光照、材质、后期、相机和细节分级模块。用 TypeScript、Three.js、WebGL 2 和自写 GLSL 渲染，C++ 在离线阶段烘焙间接光。首个空间 **Bains du Midi** 为原创程序化建筑。模型、材质噪声、光照和环境音均在本项目生成，纹理细节来自四组 CC0 材质，运行时无需第三方资源服务器。
 
@@ -14,6 +14,18 @@ python3 -m http.server 3000 --directory ../palma-site
 ```
 
 打开 <http://localhost:3000/>。目标目录必须为新目录。命令只复制对应模板及依赖，输出 `index.html`。已有网页可直接嵌入画布，接法见 [AI.md](AI.md)。需要从简单产品展示开始时，将命令中的 `city` 换成 `starter` 并换一个目录。
+
+## v1.0 · 从街景到鸟瞰
+
+[雨后街区](https://devil-ps.github.io/atmos-engine/gallery/city.html) · [雨天路口](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=4&weather=rain) · [晴天俯视](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=2&weather=clear) · [统一接口](examples/gallery/city-scene.js) · [可运行配置](examples/gallery/blocks.json)
+
+![雨天街口的路面反射与酒店立面](docs/city-rain.jpg)
+
+从 `blocks` 模板开始，AI 只需改 `blocks.json` 就能布置道路、建筑、植物、车流、机位和天气。用 `node tools/check-city.mjs ../new-city/blocks.json` 校验。嵌入其他网页可直接使用 `mountCity(canvas, plan)`。要在挂载前调整引擎参数，使用 `createCityScene(plan)`。
+
+- 建筑生成器增加窗框、店面、栏杆和三种表面。榕树、橡树、柏树共用分枝与叶簇模块，近处看得到棕榈羽片间的空隙。
+- 四种天气可平滑切换。积水反射周围的静态建筑，近处的遮蔽与颜色反弹根据深度和 HDR 画面估计。Palma 的五层光照、局部探针和接触阴影已随新几何重烘。
+- 手机优先加载轻量贴图，拖动时简化光照，停下后恢复。详见[性能预算](docs/performance.md)、[材质生成](docs/materials.md)和[渲染限制](docs/rendering.md)。
 
 ## v0.9 · 街区外观和动态交通
 
@@ -35,7 +47,7 @@ python3 -m http.server 3000 --directory ../palma-site
 
 ![Palma 浏览器鸟瞰截图](docs/city.jpg)
 
-程序化生成的虚构街区，核心为一个十字路口周围的酒店、公寓、沿街店铺和广场。拖动环绕，滚轮或双指缩放，双击复位。可切换三个日照时段、三种调色、四个机位和三档画质。分时 GI、局部环境反射和地面接触阴影使用该街区专用的离线数据。[手机竖屏](docs/city-mobile.jpg) · [酒店立面](docs/city-hotel.jpg) · [场景模块](examples/gallery/district.js)
+程序化生成的虚构街区，核心为一个十字路口周围的酒店、公寓、沿街店铺和广场。拖动环绕，滚轮或双指缩放，双击复位。可切换四种天气、三个日照时段、三种调色、四个机位和三档画质。分时 GI、局部环境反射和地面接触阴影使用该街区专用的离线数据。[手机竖屏](docs/city-mobile.jpg) · [酒店立面](docs/city-hotel.jpg) · [场景模块](examples/gallery/district.js)
 
 ## v0.7 材质库与编辑器
 

@@ -367,3 +367,91 @@ test("offline city check reports costs, lane conflicts and the invalid item inde
   assert.equal(error.status, 1);
   assert.match(JSON.parse(error.stdout).error, /items\[1\]/);
 });
+
+import * as scenes from "../web3d-kit/city-scene.js";
+test("v1 scene plans select camera, material, GI and reflection resources in isolation", () => {
+  for (const name of manifest.cityScene.exports)
+    assert.equal(typeof scenes[name], "function");
+  const plan = json(kit + "blocks.json");
+  const views = [
+    { name: "street", eye: [2, 1.7, 6], target: [0, 1.5, 0], orbit: {} },
+  ];
+  const a = scenes.createCityScene({
+    ...plan,
+    views,
+    textures: "hd",
+    weather: "rain",
+  });
+  const b = scenes.createCityScene({
+    ...plan,
+    quality: "eco",
+    traffic: false,
+    reflections: false,
+    screenLight: false,
+  });
+  assert.deepEqual(a.views, views);
+  assert.ok(a.scene.pbr.map.endsWith("surface-hd.webp"));
+  assert.ok(b.scene.pbr.map.endsWith("/surface.webp"));
+  assert.equal(b.scene.traffic, undefined);
+  const tile = readFileSync(new URL(a.scene.urban.canopy));
+  assert.equal(tile.readUInt32BE(16), 256);
+  assert.equal(tile.readUInt32BE(20), 256);
+  assert.ok(tile.length < 100000);
+  assert.equal(b.scene.screenLight, undefined);
+  assert.equal(b.scene.pbr.reflection, undefined);
+  assert.equal(a.scene.weather.preset, "rain");
+  assert.equal(a.scene.pbr.reflection.level, 0);
+  assert.equal(a.scene.lighting.irradiance, undefined);
+  const c = scenes.createCityScene({ preset: "palma", traffic: false });
+  assert.ok(c.scene.lighting.irradiance);
+  for (const { scene } of [a, b, c]) {
+    scene.geometry.dispose();
+    scene.traffic?.geometry.dispose();
+  }
+  for (const patch of [
+    { version: 2 },
+    { views: [] },
+    { views: null },
+    { urban: "bad" },
+    { views: [{ ...views[0], orbit: { damping: -1 } }] },
+    { views: [{ ...views[0], eye: [1, NaN, 0] }] },
+    { preset: "palma" },
+    { weather: "hail" },
+    { textures: "8k" },
+    { screenLight: { radius: 0 } },
+    { screenLight: { bounce: 2 } },
+    { quality: "tiny" },
+    { gi: true },
+    { items: [{ kind: "building", finish: "bad" }] },
+    { items: [{ kind: "tree", species: "bad" }] },
+  ])
+    assert.throws(() => scenes.createCityScene({ ...plan, ...patch }));
+});
+test("weather interpolates, retargets continuously and respects reduced motion", () => {
+  const w = engine.createWeatherController({ preset: "clear" });
+  assert.deepEqual(
+    Object.keys(engine.weatherPresets),
+    manifest.templates.city.query.weather,
+  );
+  let calls = 0;
+  const stop = w.subscribe(() => calls++);
+  w.set("rain", 2);
+  w.advance(1);
+  assert.equal(w.read().rain, 0.5);
+  assert.ok(w.raining && w.transitioning);
+  const previous = w.read();
+  w.set("afterRain", 1);
+  assert.deepEqual(w.read(), previous);
+  w.advance(5);
+  assert.deepEqual(w.read(), engine.weatherPresets.afterRain);
+  assert.ok(!w.transitioning && !w.raining);
+  assert.equal(calls, 4);
+  stop();
+  w.setAnimated(false);
+  w.set("rain");
+  assert.ok(!w.raining && !w.transitioning);
+  assert.deepEqual(w.read(), engine.weatherPresets.rain);
+  assert.equal(calls, 4);
+  assert.throws(() => w.set("rain", -1));
+  assert.throws(() => w.set("snow"));
+});

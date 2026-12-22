@@ -1,4 +1,12 @@
 export {
+  createWeatherController,
+  weatherPresets,
+  type WeatherConfig,
+  type WeatherName,
+} from "./weather";
+export { screenLightSettings, type ScreenLight } from "./screen-light";
+import type { ScreenLight } from "./screen-light";
+export {
   createTrafficController,
   type TrafficConfig,
   type TrafficPlan,
@@ -98,10 +106,16 @@ export async function mountSpace(
   const nav = navigation(engine.camera, canvas, views, () => false, wake);
   const unsubscribe = engine.art.subscribe(refresh);
   const traffic = engine.traffic;
+  const weather = engine.weather;
+  let lastWeather = performance.now();
+  const stopWeather = weather?.subscribe(() => {
+    lastWeather = performance.now();
+    refresh();
+  });
   let lastTraffic = performance.now(),
     pendingTraffic = false;
   function resetClock() {
-    lastTraffic = performance.now();
+    lastWeather = lastTraffic = performance.now();
     pendingTraffic = true;
     wake();
   }
@@ -131,11 +145,20 @@ export async function mountSpace(
     const dt = Math.max(0.001, (now - last) / 1000);
     const changed = nav.step(dt);
     last = now;
-    // Throttle only traffic compositing. Camera input and temporal refinement
-    // remain at the native requestAnimationFrame rate.
+    // Rain and traffic share a composite tick. Sky and probe updates are
+    // costlier, so sample transitions at one third of that rate.
     const step = (now - lastTraffic) * 0.001;
-    if (traffic?.playing && step >= 1 / engine.trafficHz - 0.0005) {
-      traffic.advance(Math.min(step, 0.25));
+    if (
+      weather?.transitioning &&
+      now - lastWeather >= 1000 / (engine.trafficHz / 3)
+    ) {
+      weather.advance(Math.min((now - lastWeather) * 0.001, 0.3));
+    }
+    if (
+      (traffic?.playing || weather?.raining) &&
+      step >= 1 / engine.trafficHz - 0.0005
+    ) {
+      traffic?.advance(Math.min(step, 0.25));
       lastTraffic = now;
       pendingTraffic = true;
     }
@@ -144,7 +167,14 @@ export async function mountSpace(
       engine.render(0, dirty || changed, !dirty && changed, dt);
       dirty = false;
     }
-    if (changed || engine.needsRedraw || traffic?.playing) wake();
+    if (
+      changed ||
+      engine.needsRedraw ||
+      traffic?.playing ||
+      weather?.transitioning ||
+      weather?.raining
+    )
+      wake();
   }
   wake();
   return {
@@ -152,6 +182,11 @@ export async function mountSpace(
     pbr: engine.pbr,
     urban: engine.urban,
     traffic,
+    weather,
+    setScreenLight(patch: Partial<ScreenLight>) {
+      engine.setScreenLight(patch);
+      refresh();
+    },
     art: engine.art,
     show(index: number) {
       refresh();
@@ -180,6 +215,7 @@ export async function mountSpace(
       refresh();
     },
     dispose() {
+      stopWeather?.();
       stopTraffic?.();
       stopUrban?.();
       stopPBR?.();

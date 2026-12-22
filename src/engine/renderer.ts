@@ -1,4 +1,10 @@
 import {
+  createWeatherController,
+  rainLayer,
+  type WeatherConfig,
+} from "./weather";
+import { screenLightSettings, type ScreenLight } from "./screen-light";
+import {
   createMaterialLibrary,
   glazingGeometry,
   pbrIds,
@@ -37,6 +43,8 @@ import { createLighting, type LightingConfig } from "./lighting";
 import { createMaterials, type MaterialConfig } from "./materials";
 import type { Point } from "./batch";
 export interface Space {
+  weather?: WeatherConfig;
+  screenLight?: Partial<ScreenLight>;
   urban?: UrbanConfig;
   traffic?: TrafficConfig;
   geometry: T.BufferGeometry;
@@ -72,6 +80,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     !(far > 0 && Number.isFinite(far))
   )
     throw Error("Invalid lens");
+  const weather = space.weather
+    ? createWeatherController(space.weather)
+    : undefined;
+  const fill = screenLightSettings(space.screenLight);
   const plane = space.pbr?.reflection;
   if (
     plane &&
@@ -92,6 +104,14 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   const onlyPBR =
     !!pbr && [...used].every((id) => id === 6 || (id >= 13 && id <= 19));
   function hasWetRoad() {
+    if (weather)
+      return (
+        weather.read().wetness > 0.1 &&
+        quality !== "eco" &&
+        !settling &&
+        !(small && weather.transitioning) &&
+        (used.has(pbrIds.wetAsphalt) || used.has(pbrIds.puddle))
+      );
     const layers = pbr?.uniforms.pbrLayer.value;
     return (
       layers &&
@@ -211,6 +231,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     studioStrength: { value: space.pbr?.studio ?? 0 },
     packedLight,
     fine: { value: 1 },
+    screenLight: {
+      value: new T.Vector3(fill.occlusion, fill.bounce, fill.radius),
+    },
+    roadWater: { value: new T.Vector2(-1, 0) },
     aa: { value: 1 },
     refraction: { value: 1 },
     waterDepth: { value: basin.depth },
@@ -280,6 +304,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     new T.ShaderMaterial({
       vertexShader: copy.material.vertexShader,
       fragmentShader: atmosphere,
+      defines: space.screenLight ? { SCREEN_TAPS: small ? 4 : 8 } : {},
       uniforms: u,
       depthTest: false,
       depthWrite: false,
@@ -302,6 +327,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
         ...urban.defines,
       })
     : undefined;
+  const rain = weather ? rainLayer(screen, u, small) : undefined;
   const sky = skyMesh(u);
   sky.visible = !!current;
   scene.add(room);
@@ -381,6 +407,16 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     current = p;
     environmentChanged = true;
   });
+  function applyWeather() {
+    if (!weather) return;
+    const { cloud, turbidity, wetness, coverage } = weather.read();
+    environment.set({ cloud, turbidity });
+    u.roadWater.value.set(wetness, coverage);
+    temporal.reset();
+    frame = 0;
+  }
+  const unwatchWeather = weather?.subscribe(applyWeather);
+  applyWeather();
   function updateEnvironment() {
     if (!environmentChanged) return;
     environmentChanged = false;
@@ -534,7 +570,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
         frozen.viewport.w / frozen.height,
       );
     }
-    u.fine.value = settling || quality === "eco" ? 0 : 1;
+    u.fine.value =
+      settling || quality === "eco" || (small && weather?.transitioning)
+        ? 0
+        : 1;
     if (redraw) {
       mirrorVisible =
         !!(space.pool || (plane && hasWetRoad())) &&
@@ -571,7 +610,12 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       }
     }
     if (redraw || refine) {
-      const filter = u.aa.value > 0 && !settling && quality !== "eco";
+      // Lighting is still changing. Accumulate once the final preset settles.
+      const filter =
+        u.aa.value > 0 &&
+        !settling &&
+        quality !== "eco" &&
+        !weather?.transitioning;
       if (filter)
         temporal.begin(
           camera,
@@ -611,6 +655,12 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     dust.visible =
       u.sunRGB.value.x > 0.05 && quality !== "eco" && u.air.value > 0;
     traffic?.sync();
+    if (rain && weather)
+      rain.sync(
+        weather.read().rain,
+        weather.raining ? performance.now() * 0.001 : 0,
+        quality === "eco",
+      );
     renderer.render(screen, camera);
     frame++;
     const measurement = stats.sample(dt);
@@ -639,6 +689,15 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     environment,
     pbr,
     urban: urban.controls,
+    weather,
+    setScreenLight(patch: Partial<ScreenLight>) {
+      if (!space.screenLight)
+        throw Error("Enable screenLight when constructing the scene");
+      Object.assign(fill, screenLightSettings({ ...fill, ...patch }));
+      u.screenLight.value.set(fill.occlusion, fill.bounce, fill.radius);
+      temporal.reset();
+      frame = 0;
+    },
     traffic: traffic?.control,
     get trafficHz() {
       return quality === "eco" ? 15 : small ? 24 : 30;
@@ -693,6 +752,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       unwatchPBR?.();
       glass?.material.dispose();
       pane?.dispose();
+      unwatchWeather?.();
+      rain?.dispose();
       traffic?.dispose();
       stopUrban?.();
       urban.dispose();

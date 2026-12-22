@@ -17,6 +17,6 @@ description: 基于本仓库的 Atmos WebGL2 渲染器制作或迭代可漫游�
 
 - 制作街景、产品或植被时，从 docs/kit.md 的 v0.7 接入示例和 examples/gallery/materials.js 开始。用 pbrIds 分配 13 至 19 号材质，保存 pbr 配置和原始 JSON。平面倒影与 pool 两者选一。植被按叶脉 UV 建模，薄玻璃保留透光编号。调整大面积反照率时可用 pbrAlbedos(profile) 更新烘焙输入。检查工作台与混合材质测试和手机端收起面板后的画面。
 
-- v0.9 城市项目先读 AI.md 和 atmos.json 的 cityAssets。用 blocks 模板编辑 blocks.json，或从 city-assets.js 调用 buildCity 与 cityMaterials。Palma 模板用 districtPlan 布置资源。几何或反照率变动后关闭旧 GI，在完整导出包里编译 tools/bake.cpp 后运行 node tools/example-district.mjs，替换 12 个 gi/district* 文件。npm run contact 用于泳馆。运行 tests/catalog.test.mjs、tests/city-lod.test.mjs 与 tests/city.test.mjs 检查清单、烘焙、分级及触控。
+- v1.0 城市项目先读 AI.md 和 atmos.json 的 cityScene、cityAssets。优先从 city-scene.js 调用 mountCity(canvas, plan)，或用 createCityScene(plan) 生成配置。用版本 1 的 JSON 指定机位、天气、树种、外墙和屏幕光照。检查移动端加载 compact、晴雨切换与减少动态效果。用 blocks 模板编辑 blocks.json，或从 city-assets.js 调用 buildCity 与 cityMaterials。Palma 模板用 districtPlan 布置资源。几何或反照率变动后关闭旧 GI，在完整导出包里编译 tools/bake.cpp 后运行 node tools/example-district.mjs，替换 12 个 gi/district* 文件。npm run contact 用于泳馆。运行 tests/catalog.test.mjs、tests/city-lod.test.mjs 与 tests/city.test.mjs 检查清单、烘焙、分级及触控。
 
-- 对新街区优先复用 cityMaterials(urban)、buildCity(items) 和可选的 cityTraffic(options)。保留玻璃及道路 UV，停放和行驶车辆分开。默认车道和交通灯对应世界原点的十字路口，其他场景请使用 lanes。车流时间、速度和外观控制器使用方法见 AI.md。检查移动端的播放、暂停以及静态街区缓存命中。
+- 组合底层模块时复用 cityMaterials(urban)、buildCity(items) 和可选的 cityTraffic(options)。保留玻璃及道路 UV，停放和行驶车辆分开。默认车道和交通灯对应世界原点的十字路口，其他场景请使用 lanes。车流时间、速度和外观控制器使用方法见 AI.md。检查移动端的播放、暂停以及静态街区缓存命中。

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "project": "Atmos Engine",
-  "engineVersion": "0.9.0",
+  "engineVersion": "1.0.0",
   "repository": "https://github.com/Devil-Ps/atmos-engine",
   "kitURL": "https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip",
   "kitRoot": "web3d-kit/",
@@ -44,7 +44,10 @@
         "gi/district-sun2.rgb",
         "gi/district.dir",
         "gi/district.rgb",
-        "materials/urban.png"
+        "materials/urban.png",
+        "city-scene.js",
+        "materials/surface-hd.webp",
+        "materials/canopy.png"
       ],
       "edit": "district.js",
       "views": ["街区", "俯视", "酒店", "路口"],
@@ -53,7 +56,8 @@
         "quality": ["auto", "eco", "high"],
         "sky": ["noon", "afternoon", "evening"],
         "film": ["neutral", "coast", "amber"],
-        "traffic": ["on", "off"]
+        "traffic": ["on", "off"],
+        "weather": ["clear", "afterRain", "overcast", "rain"]
       },
       "module": {
         "file": "district.js",
@@ -128,7 +132,11 @@
         "blocks.json",
         "city-assets.js",
         "materials/surface.webp",
-        "materials/urban.png"
+        "materials/urban.png",
+        "city-scene.js",
+        "materials/surface-hd.webp",
+        "district.js",
+        "materials/canopy.png"
       ],
       "edit": "blocks.json"
     }
@@ -147,7 +155,10 @@
     "filmLooks",
     "urbanDefaults",
     "createUrbanController",
-    "createTrafficController"
+    "createTrafficController",
+    "createWeatherController",
+    "weatherPresets",
+    "screenLightSettings"
   ],
   "pbrIds": {
     "wetAsphalt": 13,
@@ -205,7 +216,8 @@
         "style": [0, 3, 1],
         "detail": true,
         "color": "#d6c8b2",
-        "integers": ["floors", "style"]
+        "integers": ["floors", "style"],
+        "finish": ["stucco", "brick", "limestone"]
       },
       "hotel": {
         "note": "fixed 15 m corner hotel"
@@ -220,7 +232,8 @@
       },
       "tree": {
         "height": [3, 15, 5],
-        "radius": [0.6, 4, 1.83]
+        "radius": [0.6, 4, 1.83],
+        "species": ["ficus", "oak", "cypress"]
       },
       "palm": {
         "height": [2, 22, 6],
@@ -296,5 +309,69 @@
       },
       "placement": "Default lanes and signals fit one intersection at the origin. Supply custom lanes elsewhere. Keep the travel lanes clear of static vehicles."
     }
+  },
+  "cityScene": {
+    "file": "city-scene.js",
+    "exports": ["createCityScene", "mountCity"],
+    "version": 1,
+    "input": "blocks.json or {version:1,preset:\"palma\"} in city template",
+    "textures": ["auto", "compact", "hd"],
+    "weather": ["clear", "afterRain", "overcast", "rain"],
+    "screenLight": {
+      "occlusion": [0, 1, 0.52],
+      "bounce": [0, 1, 0.18],
+      "radius": [0.1, 10, 2.6]
+    },
+    "controls": [
+      "app.weather.set(name, seconds)",
+      "app.setScreenLight(patch)",
+      "app.dispose()"
+    ],
+    "viewExample": {
+      "name": "Street",
+      "eye": [1, 2, 7],
+      "target": [0, 1.5, 0],
+      "orbit": {
+        "distance": [2, 45]
+      }
+    },
+    "quality": ["auto", "eco", "high"],
+    "sky": ["noon", "afternoon", "evening"],
+    "film": ["neutral", "coast", "amber"],
+    "defaultPlan": {
+      "version": 1,
+      "items": [
+        {
+          "kind": "intersection"
+        },
+        {
+          "kind": "building",
+          "x": -17,
+          "z": -17,
+          "finish": "brick"
+        },
+        {
+          "kind": "tree",
+          "species": "oak",
+          "x": -7.2,
+          "z": -13
+        }
+      ],
+      "weather": "afterRain",
+      "sky": "afternoon",
+      "film": "coast",
+      "quality": "auto",
+      "textures": "auto",
+      "reflections": true,
+      "animated": true,
+      "traffic": false
+    },
+    "compiled": ["scene", "views", "quality"],
+    "rules": [
+      "Use either items (blocks or city) or preset palma (city only).",
+      "Custom items cannot use Palma GI. Disable gi after editing the Palma layout.",
+      "screenLight:false strips the screen-light shader.",
+      "Use the exported template files together. Asset URLs are relative to their module."
+    ]
   }
 }

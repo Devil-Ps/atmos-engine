@@ -51,3 +51,17 @@ WebGL 按几何法线向外偏移约 19.5 cm，再三线性查询 R8 三维纹�
 ## 城市表面数据图
 
 `public/materials/urban.png` 由本仓库的 `tools/urban-map.mjs` 根据固定种子生成，无外部素材。R 为竖向雨痕，G 为多尺度污渍，B 为细裂纹。使用无颜色空间的线性数据采样、重复寻址和 mip 过滤。它只在场景配置 urban 时加载。重新生成可执行 `node tools/urban-map.mjs public/materials/urban.png`。
+
+## v1.0 · 城市表面和树冠
+
+`cityMaterials(urban, textures)` 或场景计划的 `textures` 选择一张无损 WebP。compact 为 384 × 384，hd 为 1024 × 1024。高清图保留 8 位通道，叠加两个更细的周期场模拟骨料和孔洞。RG 编码表面斜率，B 为积水分布和色调变化。数据按线性数值读取并生成 mip 层。以下命令从仓库根目录运行，WebP 生成器使用 ImageMagick 的 convert。
+
+```sh
+node tools/surface-maps.mjs public/materials/surface.webp
+node tools/surface-maps.mjs public/materials/surface-hd.webp --hd
+node tools/canopy-map.mjs public/materials/canopy.png
+```
+
+建筑主墙把饰面序号放在 V 坐标的整数区间。砖墙标称 270 × 88 毫米，石灰岩 1.2 × 0.54 米。片元按世界坐标主轴投影，交错砌缝通过像素足迹积分，并在远景衰减。旋转的斜墙会产生投影缩短。窗户的 U 坐标仍保留房间编号。
+
+`urban.canopy` 可选。256 × 256 的 canopy.png 在周期边界上散布 120 簇、每簇 7 片叶子。RGB 存覆盖、亮度和叶面折向。阔叶冠和棕榈主叶片分别以正负 V 区分，叶隙随距离收拢，简化的远景和烘焙使用整体树冠。底层 API 中如果省略这张图，则沿用普通 foliage 材质。

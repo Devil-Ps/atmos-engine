@@ -61,7 +61,10 @@ export const pbrGLSL =
   urbanGLSL +
   `
 uniform sampler2D pavementMirror;
-uniform vec2 mirrorScale;
+uniform vec2 mirrorScale,roadWater;
+#ifdef CANOPY
+uniform sampler2D canopyMap;
+#endif
 uniform float planarActive,planarLevel;
 vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
  int i=k-13;
@@ -81,6 +84,8 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
  float film=0.;
  vec3 n=geometric;
  if(road){
+   float coverage=layer.y;
+   if(roadWater.x>=0.){wet=roadWater.x;coverage=roadWater.y;}
    #ifdef URBAN
    // Metre coordinates are authored in each road's local frame.
    vec3 wear=texture2D(urbanMap,st/8.6).rgb;
@@ -98,7 +103,7 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
    float water=texture2D(surfaceMap,q*.27).b;
    float wetEdge=water+.105*(pattern-.5);
    float aa=max(.026,fwidth(wetEdge)*.64);
-   film=smoothstep(1.-layer.y-aa,1.-layer.y+aa,wetEdge)*smoothstep(0.,.06,layer.y)*wet;
+   film=smoothstep(1.-coverage-aa,1.-coverage+aa,wetEdge)*smoothstep(0.,.06,coverage)*wet;
    float gravel=dot(grainNormal,vec2(.42,-.65));
    float pits=smoothstep(.34,.56,abs(gravel));
    albedo*=max(.16,.86+gravel*.83+pattern*.34-pits*age*.68);
@@ -131,6 +136,18 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
    if(P.y<.04&&geometric.y>.9)fade=urbanWeights.y*(.54*chips+.34*erosion.b+.095);
    albedo*=1.-vec3(.92,.97,1.)*fade;
    rough+=.11*fade;
+   if(st.y>=2.&&vertical>.9){
+     bool brick=st.y<4.;
+     vec2 block=uv/(brick?vec2(.27,.088):vec2(1.2,.54));
+     vec2 pitch=fwidth(block);
+     float resolved=1.-smoothstep(.22,1.,max(pitch.x,pitch.y));
+     block.x+=mod(floor(block.y),2.)*.5;
+     float joint=grout(block,brick?.066:.019);
+     float tint=fract(dot(fract(floor(block)*vec2(.1031,.11369)),vec2(37.7,67.3)));
+     albedo*=mix(vec3(1.),mix(brick?vec3(1.04,.84,.72):vec3(1.),vec3(.62),joint)
+         *(.88+.24*tint),resolved);
+     rough+=.12*joint*resolved;
+   }
    #endif
    float streak=detailed?texture2D(surfaceMap,q*vec2(1.34,.26)).b:pattern;
    float holes=smoothstep(.52,.69,dot(grainNormal,grainNormal));
@@ -142,12 +159,33 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
    albedo*=mix(vec3(.51,.68,.56),vec3(1.25,1.12,.81),mottling);
    #endif
    float mid=abs(st.x-.5);
+   float blade=st.y;
+   #ifdef CANOPY
+   if(st.y<-.5){
+     blade=-st.y-1.;
+     float pinna=blade*23.-mid*2.6;
+     float weight=1.-smoothstep(.37,1.08,fwidth(pinna));
+     float ridge=abs(fract(pinna)-.5);
+     if(detailed&&ridge>.50-weight*mid*.42&&mid>.055)discard;
+     albedo*=1.+weight*(.19-.78*ridge);
+   }else if(st.y>1.5){
+     blade=st.y-2.;
+     // Leaf cutouts converge to the uncut crown as the footprint grows.
+     vec2 tile=(uv+vec2(P.y*.37,P.x*.21+P.z*.28))*.66;
+     vec3 leaves=texture2D(canopyMap,tile).rgb;
+     vec2 dx=fwidth(tile);
+     float weight=1.-smoothstep(.022,.135,max(dx.x,dx.y));
+     if(detailed&&leaves.r<.41*weight)discard;
+     albedo*=mix(1.,.41+1.05*leaves.g,weight);
+     grainNormal+=vec2(leaves.b-.5,leaves.g-.45)*6.*weight;
+   }
+   #endif
    float w=max(.001,fwidth(st.x));
    float rib=1.-smoothstep(.015,.026+w,mid);
-   float wave=(st.y-mid*.24)*120.;
+   float wave=(blade-mid*.24)*120.;
    float veins=sin(wave)*(1.-smoothstep(.7,3.1,fwidth(wave)));
-   albedo*=.68+st.y*.42+rib*.33+veins*.081+pattern*.26;
-   albedo=mix(albedo,vec3(.34,.16,.025),age*smoothstep(.62,1.,st.y+pattern*.17));
+   albedo*=.68+blade*.42+rib*.33+veins*.081+pattern*.26;
+   albedo=mix(albedo,vec3(.34,.16,.025),age*smoothstep(.62,1.,blade+pattern*.17));
    n=bump(n,relief*(grainNormal*.085+vec2(veins*.07,0.)));
  }
  albedo*=mix(1.,.51,wet);
@@ -173,6 +211,15 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
    coord.y=1.-coord.y;
    coord+=grainNormal*relief*mix(.021,.001,film)*fineDetail;
    vec3 mirrorLight=readLight(texture2D(pavementMirror,clamp(coord,.002,.998)*mirrorScale).rgb);
+   #ifdef URBAN
+   // Reflections break up on wet aggregate and sharpen on standing water.
+   if(detailed&&wet>.05){
+     vec2 spread=vec2(.004,.009)*rough*(1.-film);
+     vec3 soft=readLight(texture2D(pavementMirror,clamp(coord+spread,.002,.998)*mirrorScale).rgb)
+       +readLight(texture2D(pavementMirror,clamp(coord-spread,.002,.998)*mirrorScale).rgb);
+     mirrorLight=.5*mirrorLight+.25*soft;
+   }
+   #endif
    env=mix(env,mirrorLight,sat(film+.78*wet*(1.-rough)));
  }
  #ifdef LOCAL_RADIANCE

@@ -7,34 +7,21 @@ const kit = existsSync(new URL("atmos.js", root))
   : new URL("web3d-kit/", root);
 
 async function inspect(plan) {
-  const { createUrbanController, createTrafficController } = await import(
-    new URL("atmos.js", kit)
-  );
-  const { createCityAssets, cityTraffic } = await import(
-    new URL("city-assets.js", kit)
-  );
-  const { seed, items, urban, traffic } = plan;
-  if (!Array.isArray(items) || !items.length)
-    throw Error("Expected a nonempty items array");
-  const weights = createUrbanController(urban).read();
-  const builder = createCityAssets({ seed });
-  for (const [index, item] of items.entries()) {
-    try {
-      builder.add(item);
-    } catch (err) {
-      throw Error("items[" + index + "]: " + err.message);
-    }
-  }
-  const mesh = builder.finish();
+  const { createTrafficController } = await import(new URL("atmos.js", kit));
+  const { createCityScene } = await import(new URL("city-scene.js", kit));
+  const { scene, views, quality } = createCityScene(plan);
+  const items =
+    plan.items ??
+    (await import(new URL("district.js", kit))).districtPlan(plan);
+  const weights = scene.urban.settings;
+  const mesh = scene.geometry;
   const triangles = mesh.index.count / 3;
   mesh.dispose();
   const warnings = [];
   let vehicles = 0,
     vehicleTriangles = 0;
-  if (traffic) {
-    if (typeof traffic !== "object" || Array.isArray(traffic))
-      throw Error("Expected a traffic object");
-    const config = cityTraffic(traffic);
+  if (scene.traffic) {
+    const config = scene.traffic;
     const controller = createTrafficController(config);
     vehicles = controller.count;
     vehicleTriangles = (vehicles * config.geometry.index.count) / 3;
@@ -84,6 +71,11 @@ async function inspect(plan) {
   return {
     ok: true,
     items: items.length,
+    views: views.map((v) => v.name),
+    weather: scene.weather.preset,
+    quality,
+    textures: plan.textures ?? "auto",
+    bakedGI: !!scene.lighting.irradiance,
     triangles,
     vehicles,
     vehicleTriangles,

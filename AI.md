@@ -22,6 +22,65 @@ python3 -m http.server 3000 --directory ../palma-site
 | 天空、昼夜、GI、水面 | `sky` | `terrace.js` 和 `sky.js` | [光照](https://devil-ps.github.io/atmos-engine/gallery/sky.html) |
 | 普通建筑展廊 | `gallery` | `gallery.js` | [展廊](https://devil-ps.github.io/atmos-engine/gallery/) |
 
+## v1.0 · 一份 JSON 生成一座街区 / City scene API
+
+**Start with `city-scene.js`.** Choose **blocks** for new streets or **city** for the prelit Palma sample. Keep the exported files together. `createCityScene(plan)` compiles plain data into `{scene, views, quality}` without WebGL. `await mountCity(canvas, plan)` compiles and mounts the same plan in a browser. Use one call per canvas. A model can write the JSON offline. No AI service runs in the page.
+
+从工具包根目录执行以下命令。把下面的 JSON 存到新项目的 `blocks.json`，然后校验并启动静态服务。
+
+```sh
+node tools/scaffold.mjs blocks ../new-city
+# 编辑 ../new-city/blocks.json 后继续
+node tools/check-city.mjs ../new-city/blocks.json
+python3 -m http.server 3000 --directory ../new-city
+```
+
+```json
+{
+  "version": 1, "seed": 42,
+  "items": [
+    {"kind":"intersection"},
+    {"kind":"building","x":-17,"z":-17,"floors":5,"style":1,"finish":"brick"},
+    {"kind":"building","x":17,"z":-17,"floors":3,"style":2,"finish":"limestone"},
+    {"kind":"tree","x":-7.3,"z":-13,"species":"oak","height":6.5},
+    {"kind":"palm","x":7.4,"z":-18,"height":7}
+  ],
+  "views": [
+    {"name":"鸟瞰","eye":[19,32,26],"target":[0,4,-10],"orbit":{"distance":[20,60]}},
+    {"name":"街口","eye":[2,2.4,6],"target":[-2,2,-14],"orbit":{"distance":[12,26],"elevation":[0,55]}}
+  ],
+  "weather":"afterRain","sky":"afternoon","film":"coast",
+  "textures":"auto","quality":"auto","reflections":true,
+  "screenLight":{"occlusion":0.52,"bounce":0.18,"radius":2.6},
+  "traffic":{"speed":0.83}
+}
+```
+
+模板自带挂载逻辑。嵌入已有网页时，在同目录的模块脚本里使用以下代码，并给画布设置非零宽高和 `touch-action: none`。
+
+```js
+import { mountCity } from "./city-scene.js";
+const response = await fetch(new URL("./blocks.json", import.meta.url));
+if (!response.ok) throw Error("Cannot load the city plan");
+const app = await mountCity(document.querySelector("canvas"), await response.json());
+app.show(1); // 机位索引从 0 开始
+app.weather.set("rain", 2); // 2 秒内过渡至降雨
+app.setScreenLight({bounce: 0.22});
+window.addEventListener("pagehide", e => { if (!e.persisted) app.dispose() });
+```
+
+| 参数 | 选择与限制 |
+| --- | --- |
+| 布局 | `items` 与 `preset:"palma"` 二选一。后者需要 city 模板的 GI 文件。默认种子 208，改种子后自动跳过旧烘焙。修改 Palma 的几何或基色时传 `gi:false` 直到重烘完成。新街区使用实时天空、阴影、屏幕空间补光，不套用 Palma 烘焙。 |
+| 建筑与树 | `building.finish` 取 `stucco`、`brick`、`limestone`。默认样式 1 为砖，2 为石灰岩，其余为灰泥。`tree.species` 取 `ficus`、`oak`、`cypress`。棕榈单用 `kind:"palm"`。 |
+| 机位 | `views` 可省略。自定义时提供非空数组，每项有名字和三维坐标 `eye`、`target`。加入 `orbit:{}` 开启环绕，距离单位为米，仰角单位为度。 |
+| 环境 | `sky` 取 noon、afternoon、evening。`weather` 取 clear、afterRain、overcast、rain。天气控制云量、浑浊度、道路湿度、积水和雨丝。`app.weather.read()` 返回当前插值，`set(name,0)` 立即切换。设 `animated:false` 可静止雨丝并取消过渡。交通用 `traffic:false` 移除。 |
+| 光照 | `screenLight` 的 occlusion 和 bounce 为 0–1，radius 为 0.1–10 米。设为 false 会移除采样代码，此时不要调用 setScreenLight。反射面固定在 y=0，宽深 116 米，支持静态街区。用 `reflections:false` 回退到环境反射。 |
+| 预算 | `quality` 为 auto、eco、high。`textures` 为 auto、compact、hd，挂载时决定，切换画质不会重新下载。auto 在小屏、粗指针或初始 eco 选择 384 图，其他浏览器选择 1024 图。eco 关闭屏幕采样与城市镜面。 |
+| 复用 | 需要改灯光或镜头参数时，先 `const {scene,views,quality}=createCityScene(plan)`，再从 `./atmos.js` 导入并调用 `await mountSpace(canvas,scene,views,quality)`。只用低层 API 时请自行响应减少动态效果偏好。 |
+
+[雨天街口](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=4&weather=rain) · [晴天俯视](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=2&weather=clear) · [可直接编辑的 JSON](https://devil-ps.github.io/atmos-engine/gallery/blocks.json)
+
 ## 用清单搭街区 / Build from data
 
 For a new site run `node tools/scaffold.mjs blocks ../new-city`. Edit `blocks.json` only. Keep the top-level `seed` integer and `items` nonempty. Each item needs a `kind`. See `atmos.json → cityAssets.kinds` for defaults and inclusive limits. Use `city` for the prelit Palma demo. Its baked data is layout-specific.
@@ -161,4 +220,4 @@ node tools/example-district.mjs
 
 ## 给其他 AI 的提示词 / Prompt
 
-> 先读 https://github.com/Devil-Ps/atmos-engine 的 AI.md 和 atmos.json。下载独立工具包，用 blocks 模板生成新目录并编辑 blocks.json，复用内置渲染器、灯光、材质和控制器。保留近景与鸟瞰、手机触摸操作。根据我的项目需求填写 items、urban 和 traffic，自定义道路时设置相应的 lanes。需要 Palma 分时光照时改用 city 模板，改变布局后关闭旧 GI 或重烘。验证桌面和手机宽度，列出改动文件与实测限制。
+> 先读 https://github.com/Devil-Ps/atmos-engine 的 AI.md 和 atmos.json。下载独立工具包，用 blocks 模板生成新目录并编辑 blocks.json，用 city-scene.js 的统一接口设置机位、材质档位、天气和光照。复用内置渲染器、灯光、材质和控制器。保留近景与鸟瞰、手机触摸操作。根据我的项目需求填写 items、urban 和 traffic，自定义道路时设置相应的 lanes。需要 Palma 分时光照时改用 city 模板，改变布局后关闭旧 GI 或重烘。验证桌面和手机宽度，列出改动文件与实测限制。

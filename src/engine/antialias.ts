@@ -105,8 +105,8 @@ uniform float historyWeight,reproject;
 uniform vec2 resolution,jitter;
 // Compress linear HDR for the 8-bit history. Tone map after reconstruction
 // so that a changing eye adaptation never invalidates static geometry.
-vec3 historyColor(vec3 c,vec3 veil){
- vec3 v=readLight(c)+veil;
+vec3 historyColor(vec3 c,vec4 veil){
+ vec3 v=readLight(c)*veil.a+veil.rgb;
  return sqrt(v/(1.+v));
 }
 float logDepth(float d){return clamp(-log2(max(1.-d+.000556,.000556))/11.,0.,1.);}
@@ -115,7 +115,7 @@ void main(){
  // Water has its own animated shader. Never accumulate underwater light data.
  if(center.a<.995){gl_FragColor=vec4(0.);return;}
  float z=texture2D(backdropDepth,st).r;
- vec3 veil=texture2D(scatterMap,st).rgb;
+ vec4 veil=texture2D(scatterMap,st);
  vec3 color=historyColor(center.rgb,veil);
  float weight=historyWeight;
  vec2 prev=st;

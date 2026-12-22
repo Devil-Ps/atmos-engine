@@ -10,6 +10,7 @@ export const urbanDefaults = Object.freeze({
 export type UrbanSettings = Record<keyof typeof urbanDefaults, number>;
 export interface UrbanConfig {
   map: string;
+  canopy?: string;
   settings?: Partial<UrbanSettings>;
 }
 export function createUrbanController(initial: Partial<UrbanSettings> = {}) {
@@ -39,18 +40,24 @@ export function createUrbanController(initial: Partial<UrbanSettings> = {}) {
 }
 export async function loadUrban(config?: UrbanConfig) {
   const controls = config ? createUrbanController(config.settings) : undefined;
-  const map = config ? await packedTexture(config.map) : null;
+  const [map, canopy] = await Promise.all([
+    config ? packedTexture(config.map) : null,
+    config?.canopy ? packedTexture(config.canopy) : null,
+  ]);
   const defines: Record<string, number> = {};
   if (config) defines.URBAN = 1;
+  if (canopy) defines.CANOPY = 1;
   return {
     controls,
     defines,
     uniforms: {
       urbanMap: { value: map },
+      canopyMap: { value: canopy },
       urbanWeights: { value: controls?.weights ?? new Vector4() },
     },
     dispose() {
       map?.dispose();
+      canopy?.dispose();
     },
   };
 }

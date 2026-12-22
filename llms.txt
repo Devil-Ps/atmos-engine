@@ -9,6 +9,12 @@
 - [Download the kit](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip) Unzip, serve over HTTP, edit a template. No npm runtime.
 - [Source and build instructions](https://github.com/Devil-Ps/atmos-engine) Editable examples are in examples/gallery.
 
+## City plans v1.0
+
+- [Unified API](https://devil-ps.github.io/atmos-engine/gallery/city-scene.js) Use mountCity(canvas, plan) to render or createCityScene(plan) to get scene, views and quality. Call app.dispose() on unmount.
+- [Editable plan](https://devil-ps.github.io/atmos-engine/gallery/blocks.json) Supply items for a new street, views for cameras, finish for facades and species for trees. Keep textures on auto. Run node tools/check-city.mjs path/to/blocks.json.
+- [Rain at street level](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=4&weather=rain) Set app.weather.set("afterRain", 2) and app.setScreenLight({bounce:0.2}). Only the city template includes the original Palma GI.
+
 ## Templates
 
 - [Minimal standalone page](https://devil-ps.github.io/atmos-engine/gallery/start.html) Product or landing-page starting point.

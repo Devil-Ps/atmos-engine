@@ -41,7 +41,12 @@ test(
     // the static district on every vehicle tick.
     await page.addInitScript(() => {
       const gl = WebGL2RenderingContext.prototype;
-      window.drawCounts = { static: 0, actors: 0 };
+      window.drawCounts = { static: 0, actors: 0, rain: 0 };
+      const draw = gl.drawArrays;
+      gl.drawArrays = function (...args) {
+        if (args[0] === this.LINES && args[2] > 100) window.drawCounts.rain++;
+        return draw.apply(this, args);
+      };
       for (const [name, key] of [
         ["drawElements", "static"],
         ["drawElementsInstanced", "actors"],
@@ -53,13 +58,15 @@ test(
         };
       }
     });
-    const errors = [];
+    const errors = [],
+      surfaces = [];
     const base = "http://127.0.0.1:4286/";
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("response", (r) => {
       if (!r.ok() && r.status() !== 304) errors.push([r.status(), r.url()]);
     });
     page.on("request", (r) => {
+      if (r.url().includes("/materials/surface")) surfaces.push(r.url());
       if (!r.url().startsWith(base)) errors.push(r.url());
     });
     page.on("console", (m) => {
@@ -135,6 +142,29 @@ test(
     await page.tap("#reset");
     await settle();
     await page.selectOption("#quality", "eco");
+    assert.ok(
+      surfaces.length >= 3 &&
+        surfaces.every((url) => url.endsWith("/surface.webp")),
+    );
+    assert.equal(await page.inputValue("#weather"), "afterRain");
+    await page.selectOption("#weather", "rain");
+    const rain = await capture("city-wet");
+    const stillRain = await counts();
+    assert.ok(stillRain.rain > 0);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForFunction(
+      (n) => window.drawCounts.rain >= n + 3,
+      stillRain.rain,
+    );
+    const raining = await counts();
+    await page.waitForFunction(
+      (n) => window.drawCounts.rain >= n + 3,
+      raining.rain,
+    );
+    assert.equal((await counts()).static, raining.static);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.selectOption("#weather", "clear");
+    assert.ok(!rain.equals(await capture("city-clear")));
     await page.selectOption("#sun", "evening");
     await page.tap("nav button:nth-child(2)");
     assert.equal(await page.getAttribute("body", "data-view"), "2");
