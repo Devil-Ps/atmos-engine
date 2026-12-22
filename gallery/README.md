@@ -1,4 +1,4 @@
-# Atmos Web3D Kit v0.9.0
+# Atmos Web3D Kit v1.0.0
 
 ## AI 与城市模板
 
@@ -13,6 +13,12 @@
 打开 [日晷展廊](https://devil-ps.github.io/atmos-engine/gallery/) 查看示例。[下载最新独立包](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip)，内含 Three.js、引擎、材质和一个无需泳池、烘焙文件或框架的示例。将整个目录交给静态服务器即可运行。也可在解压后的目录执行 `python3 -m http.server 3000`，然后打开 http://localhost:3000/ 。直接双击 HTML 会受浏览器本地模块权限限制。
 
 从仓库构建时执行 `npm ci` 和 `npm run build:kit`，输出目录为 `web3d-kit`。执行 `npm run build` 还会把示例同步到 `dist/gallery/`。每次构建都会重新生成产物。请在仓库的 `examples/gallery/` 或你自己的项目中修改示例。
+
+## v1.0 场景接口
+
+新项目用 blocks 模板。按 [完整示例](AI.md) 填写 version、items、views、weather、quality、textures、screenLight 和 traffic。从 city-scene.js 导入 mountCity，调用 `const app=await mountCity(canvas,plan)`，切换天气用 `app.weather.set("rain",2)`。卸载时调用 `app.dispose()`。离线校验和运行页面均经过 createCityScene。只有 city 模板携带 Palma 的预烘焙光照。
+
+默认手机加载 384 像素表面图，电脑加载 1024 像素版本。保留两个版本、urban.png 和 canopy.png。工具包根目录运行 `node tools/canopy-map.mjs` 重新生成叶簇，运行 `node tools/surface-maps.mjs materials/surface-hd.webp --hd` 用 ImageMagick 生成高清表面。
 
 ## v0.9 城市控制器
 

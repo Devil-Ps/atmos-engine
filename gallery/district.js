@@ -66,8 +66,9 @@ export function districtPlan({ seed = 208, trees = true, cars = true } = {}) {
         kind: "tree",
         x,
         z,
-        height: 3.8 + rand() * 1.6,
-        radius: 1.28 + rand() * 0.51,
+        species: x < 0 ? "oak" : "ficus",
+        height: 4.9 + rand() * 1.9,
+        radius: 1.58 + rand() * 0.49,
       });
     }
   }
@@ -154,7 +155,8 @@ export function districtPlan({ seed = 208, trees = true, cars = true } = {}) {
         kind: "tree",
         x,
         z,
-        height: 6.4 + rand() * 2,
+        species: x > 0 ? "cypress" : "oak",
+        height: 7.4 + rand() * 2,
         radius: 2.14 + rand() * 0.55,
       });
     }
@@ -205,7 +207,10 @@ const suns = Object.values(cityLight).map(
 );
 export function createDistrict(options = {}) {
   const environment = { ...defaults, ...cityLight.afternoon };
-  const { materials, pbr, urban } = cityMaterials(options.urban);
+  const { materials, pbr, urban } = cityMaterials(
+    options.urban,
+    options.textures,
+  );
   const base = new URL("gi/district", import.meta.url).href;
   const baked =
     options.gi === true &&

@@ -11,7 +11,8 @@ Start with [AI.md](AI.md) and [atmos.json](atmos.json). They describe the runnab
 
 ## City controllers
 
-- Read the v0.9 recipe in AI.md. Spread cityMaterials(urban), use buildCity(items) for parked/static geometry and cityTraffic(options) for motion. Pass the result as scene.traffic. Preserve materials/urban.png. Avoid adding animated cars to baked geometry.
+- Prefer the v1.0 recipe in AI.md and cityScene in atmos.json. Use city-scene.js in either template. For new layouts write version 1 JSON with items, optional views, weather, textures, screenLight and traffic. Use mountCity(canvas, plan) in the browser or createCityScene(plan) for compilation. Only use preset palma with the city template. Keep materials/canopy.png and both surface maps. Test rain, clear, portrait touch and reduced motion.
+- For custom lower-level integrations read the v0.9 recipe in AI.md. Spread cityMaterials(urban), use buildCity(items) for parked/static geometry and cityTraffic(options) for motion. Pass the result as scene.traffic. Preserve materials/urban.png. Avoid adding animated cars to baked geometry.
 - The default lanes assume one unrotated intersection at the origin. For other layouts give each lane two XZ points and midpoint pass times. Respect reduced motion. Run `node tools/check-city.mjs path/to/blocks.json` in the kit. Verify play, pause, occlusion, and camera movement on narrow screens.
 
 ## Validate changes

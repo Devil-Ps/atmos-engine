@@ -1,4 +1,12 @@
 {
+  "version": 1,
+  "weather": "afterRain",
+  "textures": "auto",
+  "screenLight": {
+    "bounce": 0.18,
+    "radius": 2.6,
+    "occlusion": 0.52
+  },
   "seed": 11,
   "items": [
     {
@@ -10,7 +18,8 @@
       "z": -17,
       "floors": 5,
       "style": 0,
-      "color": "#ead6ab"
+      "color": "#ead6ab",
+      "finish": "stucco"
     },
     {
       "kind": "building",
@@ -18,7 +27,8 @@
       "z": 17,
       "floors": 2,
       "style": 2,
-      "color": "#ce926d"
+      "color": "#ce926d",
+      "finish": "limestone"
     },
     {
       "kind": "building",
@@ -26,26 +36,30 @@
       "z": -17,
       "floors": 3,
       "style": 1,
-      "color": "#95b7b2"
+      "color": "#95b7b2",
+      "finish": "brick"
     },
     {
       "kind": "building",
       "x": 17,
       "z": 17,
       "floors": 2,
-      "style": 3
+      "style": 3,
+      "finish": "stucco"
     },
     {
       "kind": "building",
       "x": -17,
       "z": -33,
-      "detail": false
+      "detail": false,
+      "finish": "brick"
     },
     {
       "kind": "building",
       "x": -33,
       "z": -17,
-      "detail": false
+      "detail": false,
+      "finish": "brick"
     },
     {
       "kind": "palm",
@@ -71,17 +85,20 @@
     {
       "kind": "tree",
       "x": -13,
-      "z": -7.7
+      "z": -7.7,
+      "species": "oak"
     },
     {
       "kind": "tree",
       "x": 7.5,
-      "z": -11
+      "z": -11,
+      "species": "oak"
     },
     {
       "kind": "tree",
       "x": -7.5,
-      "z": 12
+      "z": 12,
+      "species": "oak"
     },
     {
       "kind": "vehicle",

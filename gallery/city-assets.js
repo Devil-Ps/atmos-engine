@@ -188,6 +188,45 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
     "#24313a",
     "#416575",
   ];
+  // Render shop thresholds and projecting storefront signs at pedestrian scale.
+  function shop(x, pitch, style, i) {
+    const side = i % 2 ? 1 : -1;
+    flat(x, 0.204, 0.34, pitch - 0.24, 0.56, "#9e9383");
+    front(x, 0.315, 0.18, pitch - 0.33, 0.21, steel, metal);
+    fine = true;
+    for (const sign of [-1, 1]) {
+      front(x + 0.11 * sign, 1.24, 0.196, 0.034, 0.42, "#c3b287", metal);
+      front(
+        x + (sign * (pitch - 0.4)) / 2,
+        1.68,
+        0.133,
+        0.055,
+        2.58,
+        steel,
+        metal,
+      );
+    }
+    fine = false;
+    if (i % 3 === 1) {
+      const sx = x + side * (pitch * 0.5 - 0.15);
+      box(sx, 2.96, 0.61, 0.071, 0.085, 1.15, steel, metal);
+      box(sx, 2.61, 0.94, 0.145, 0.59, 0.72, style === 1 ? teal : "#783928");
+      for (const sign of [-1, 1]) {
+        const px = sx + sign * 0.077;
+        for (const y of [2.48, 2.6, 2.72]) {
+          const a = 0.94 - sign * (y === 2.6 ? 0.16 : 0.245),
+            b = 1.88 - a;
+          quad(
+            [px, y, b],
+            [px, y, a],
+            [px, y + 0.038, a],
+            [px, y + 0.038, b],
+            cream,
+          );
+        }
+      }
+    }
+  }
   function facade(w, h, floors, col, style, detailed) {
     const bays = Math.max(2, Math.round(w / 3)),
       pitch = w / bays;
@@ -202,6 +241,7 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
           front(x, 1.71, 0.06, pitch - 0.19, 2.8, ink, metal);
           windowBay(x, 1.7, 0.08, pitch - 0.34, 2.51, pick(panes));
           if (detailed) {
+            shop(x, pitch, style, i);
             box(x, 1.68, 0.123, 0.065, 2.7, 0.093, cream);
             box(x - pitch / 2 + 0.15, 1.66, 0.16, 0.28, 3, 0.34, col);
             front(x, 2.45, 0.14, pitch - 0.32, 0.08, white);
@@ -260,6 +300,22 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
           box(x, y - 0.71, 0.19, ww, 0.072, 0.122, white);
         }
         if (!detailed) continue;
+        // Returns at the jamb and a drip edge shade the pane even at low sun.
+        fine = true;
+        if (!deco)
+          for (const side of [-1, 1]) {
+            const a = x + side * ww * 0.5;
+            quad(
+              [a, y - 0.96, 0.064, 0.42],
+              [a, y - 0.96, 0.19],
+              [a, y + 0.96, 0.19],
+              [a, y + 0.96, 0.064, 0.36],
+              col,
+            );
+            front(a, y, 0.19, 0.061, 1.96, cream);
+          }
+        front(x, y - 0.92, 0.202, ww, 0.052, steel, metal);
+        fine = false;
         // Window-mounted air conditioners, drain pipes and flower boxes.
         if (!deco && (j * 3 + i) % 5 === 1) {
           box(x - 0.26, y - 1, 0.34, 1.04, 0.42, 0.56, "#c7bba3", metal);
@@ -303,6 +359,18 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
           box(x, y - 0.99, 0.53, ww + 0.53, 0.145, 1.16, white);
           box(x, y - 0.64, 1.07, ww + 0.48, 0.55, 0.084, glass, metal);
           box(x, y - 0.3, 1.07, ww + 0.49, 0.055, 0.07, steel, metal);
+          fine = true;
+          for (let rail = -3; rail <= 3; rail++)
+            front(
+              x + (rail * (ww + 0.4)) / 6,
+              y - 0.625,
+              1.119,
+              0.038,
+              0.63,
+              steel,
+              metal,
+            );
+          fine = false;
           for (let dx of [-1, 1])
             box(
               x + dx * (ww * 0.5 + 0.21),
@@ -364,10 +432,24 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
       );
     fine = false;
   }
-  function building(x, z, w, d, floors, col, style, detailed = true) {
+  function building(
+    x,
+    z,
+    w,
+    d,
+    floors,
+    col,
+    style,
+    detailed = true,
+    finish = style === 1 ? "brick" : style === 2 ? "limestone" : "stucco",
+  ) {
     const h = 3.25 + (floors - 1) * 3.12;
     frame(x, z);
+    const shell = uv.length;
     box(0, h / 2, 0, w, h, d, col, stone, 0.55);
+    const tag = ["stucco", "brick", "limestone"].indexOf(finish);
+    if (tag < 0) throw Error("Unknown facade finish");
+    for (let i = shell + 1; i < uv.length; i += 2) uv[i] += tag * 2;
     flat(0, h + 0.02, 0, w - 0.16, d - 0.16, "#948e82");
     for (const sign of [-1, 1]) {
       frame(x, z + (sign * d) / 2, sign === 1 ? 0 : pi);
@@ -703,6 +785,9 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
           d = pt(g, ww, -ww * 0.44),
           e = pt(g, -ww, -ww * 0.44);
         quad(a, e, d, b, color, leaf);
+        // Negative V stores the entire frond, so the rib and leaflet pairs
+        // continue across all six segments.
+        uv.splice(uv.length - 8, 8, 0, -1 - f, 0, -1 - g, 1, -1 - g, 1, -1 - f);
         if (j === 0) continue;
         fine = true;
         for (let side of [-1, 1]) {
@@ -903,33 +988,80 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
     sprays(0, 0.44, 0, radius, 34);
     sprays(0, 0.53, 0, radius * 0.66, 17);
   }
-  function planting(height, radius) {
+  // A tapered branch joins two horizontal rings. Each fork bends once
+  // before disappearing into a cluster of leaves.
+  function limb(a, b, r, t) {
+    const point = (p, angle, k) => [
+      p[0] + k * sin(angle),
+      p[1],
+      p[2] + k * cos(angle),
+      0.68 + 0.18 * cos(angle),
+    ];
+    for (let i = 0; i < 5; i++) {
+      const u = (tau * i) / 5,
+        v = (tau * (i + 1)) / 5;
+      quad(
+        point(a, u, r),
+        point(a, v, r),
+        point(b, v, t),
+        point(b, u, t),
+        "#715139",
+      );
+    }
+  }
+  function planting(height, radius, species) {
     frame();
     box(0, 0.33, 0, 1.64, 0.57, 1.64, "#b29476");
     flat(0, 0.63, 0, 1.45, 1.45, "#423128");
-    cylinder(0, 0.6, 0, 0.156, height * 0.69, "#665038", stone, 0.078, 7);
+    const spreadScale =
+      species === "oak" ? 1.22 : species === "cypress" ? 0.56 : 1;
+    const colors =
+      species === "oak"
+        ? ["#43632f", "#739641", "#6b822a", "#53742d", "#91a452"]
+        : species === "cypress"
+          ? ["#274f36", "#416339", "#345934", "#567647"]
+          : ["#376746", "#749435", "#5c8430", "#437634", "#8b9c40"];
+    const branchY = species === "cypress" ? 0.26 : 0.47;
+    const lean = 0.12 * sin(rootX + rootZ);
+    const fork = [lean, height * branchY, 0];
+    limb([0, 0.58, 0], fork, 0.16, 0.11);
+    limb(fork, [lean * 0.7, height * 0.86, 0.07], 0.112, 0.04);
+    for (let b = 0; b < 7; b++) {
+      const az = b * 2.39996 + rootZ * 0.11;
+      const x = 0.73 * radius * spreadScale * sin(az),
+        z = 0.73 * radius * spreadScale * cos(az);
+      const joint = [
+        x * 0.5 + lean,
+        height * (branchY + 0.12 + 0.022 * b),
+        z * 0.63,
+      ];
+      limb(fork, joint, 0.083, 0.052);
+      limb(joint, [x, height * (0.7 + 0.028 * b), z], 0.053, 0.019);
+    }
     // Interleaved crowns with irregular silhouettes. Remove peripheral shoots at distance.
     for (let i = 0; i < 15; i++) {
       const a = i * 2.39996,
-        spread = radius * (i < 5 ? 0.35 : 0.67),
+        spread =
+          radius *
+          spreadScale *
+          (i < 5 ? 0.35 : 0.67) *
+          (1 + 0.18 * sin(17 * a + rootZ)),
         x = sin(a) * spread,
         z = cos(a) * spread;
-      const r = radius * (i < 5 ? 0.63 : 0.4) * (0.9 + rand() * 0.19),
-        y = height - r * (i < 5 ? 0.94 : 1.8) - rand() * 0.52;
-      const color = pick([
-        "#436127",
-        "#7f912c",
-        "#687a20",
-        "#4e762f",
-        "#869643",
-      ]);
+      const r = radius * (i < 5 ? 0.62 : 0.465) * (0.84 + rand() * 0.32);
+      const ry = Math.min(r, height * 0.23) * (species === "oak" ? 0.84 : 1);
+      const y =
+        species === "cypress"
+          ? height * (0.92 - 0.039 * i)
+          : height - ry * (i < 5 ? 0.96 : 1.55) - rand() * 0.41;
+      const color = pick(colors);
       fine = i >= 12;
       for (let j = 0; j < 6; j++) {
         const p = (l, k, h) => [
-          x + sin(l) * k * r,
-          y + h * r,
-          z + cos(l) * k * r,
-          0.76 + h * 0.31,
+          x + sin(l) * k * r * spreadScale,
+          y + h * ry,
+          z + cos(l) * k * r * spreadScale,
+          0.78 + h * 0.46,
         ];
         const t = a + (j * pi) / 3,
           u = t + pi / 3;
@@ -937,18 +1069,27 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
           m = p(u, 0.98, rand() * 0.2),
           top = p(t, 0, 1.16),
           low = p(t, 0, -1.05);
+        const first = uv.length;
         quad(l, m, top, top, color, leaf);
         quad(m, l, low, low, color, leaf);
+        if (j % 2 === 0) {
+          fine = true;
+          const tip = p((t + u) * 0.5, 1.43, 0.3 + 0.37 * cos(i + j));
+          quad(l, m, tip, tip, color, leaf);
+          quad(m, l, tip, tip, color, leaf, 0.87);
+          fine = i >= 12;
+        }
+        for (let k = first + 1; k < uv.length; k += 2) uv[k] += 2;
       }
     }
     fine = false;
     for (let j = 0; j < 8; j++) {
       const a = 2.39996 * j;
       sprays(
-        0.76 * radius * sin(a),
-        height - radius * (1.38 + rand() * 0.4),
-        0.76 * radius * cos(a),
-        radius * 0.54,
+        0.76 * radius * spreadScale * sin(a),
+        height - Math.min(radius, height * 0.31) * (1.38 + rand() * 0.4),
+        0.76 * radius * spreadScale * cos(a),
+        radius * 0.54 * spreadScale,
         15,
       );
     }
@@ -1002,6 +1143,7 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
           color,
           validate(style, 0, 3, "style"),
           detail,
+          item.finish,
         );
         break;
       case "hotel":
@@ -1028,9 +1170,12 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
         shrub(validate(radius ?? 0.84, 0.4, 2, "radius"));
         break;
       case "tree":
+        if (!["oak", "ficus", "cypress"].includes(item.species ?? "ficus"))
+          throw Error("Unknown tree species");
         planting(
           validate(height ?? 5, 3, 15, "height"),
           validate(radius ?? 1.83, 0.6, 4, "radius"),
+          item.species ?? "ficus",
         );
         break;
       case "vehicle": {
@@ -1071,10 +1216,23 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
 }
 export function buildCity(items, options) {
   const builder = createCityAssets(options);
-  for (const item of items) builder.add(item);
+  for (const [i, item] of items.entries()) {
+    try {
+      builder.add(item);
+    } catch (error) {
+      throw Error("items[" + i + "]: " + error.message);
+    }
+  }
   return builder.finish();
 }
-export function cityMaterials(settings = {}) {
+export function cityMaterials(settings = {}, textures = "auto") {
+  if (!["auto", "compact", "hd"].includes(textures))
+    throw Error("Invalid texture resolution");
+  const hd =
+    textures === "hd" ||
+    (textures === "auto" &&
+      typeof matchMedia === "function" &&
+      !matchMedia("(pointer:coarse), (max-width:699px)").matches);
   const library = createMaterialLibrary({ version: 1, surfaces: pbrDefaults });
   library.set("concrete", {
     color: "#fff9f2",
@@ -1107,10 +1265,11 @@ export function cityMaterials(settings = {}) {
   return {
     urban: {
       map: new URL("materials/urban.png", import.meta.url).href,
+      canopy: new URL("materials/canopy.png", import.meta.url).href,
       settings,
     },
     materials: { age: path("age"), relief: path("relief") },
-    pbr: { map: path("surface"), profile: library.read() },
+    pbr: { map: path(hd ? "surface-hd" : "surface"), profile: library.read() },
   };
 }
 
