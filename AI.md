@@ -81,6 +81,12 @@ window.addEventListener("pagehide", e => { if (!e.persisted) app.dispose() });
 
 [雨天街口](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=4&weather=rain) · [晴天俯视](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=2&weather=clear) · [可直接编辑的 JSON](https://devil-ps.github.io/atmos-engine/gallery/blocks.json)
 
+### 街区兼容模式
+
+打开 [静态预览](https://devil-ps.github.io/atmos-engine/gallery/blocks.html?mode=preview) 可以先看两个机位，不会初始化 WebGL 或请求引擎。点击“启动轻量 3D”或直接打开 [轻量模式](https://devil-ps.github.io/atmos-engine/gallery/blocks.html?mode=lite) 会采用 eco 和 compact，停用交通、镜像、屏幕补光和天气动画。完整模式仍按 blocks.json 渲染。若浏览器禁用 WebGL 2 或加载外部文件失败，页面显示示例静态图和错误提示。
+
+自定义街区发布前请替换 blocks-street.jpg 和 blocks-overhead.jpg，分别用自己的街区与鸟瞰截图。静态图不会随 JSON 自动更新。网络无法连接到 GitHub Pages 时，以上模式都无法从服务器获取页面。
+
 ## 用清单搭街区 / Build from data
 
 For a new site run `node tools/scaffold.mjs blocks ../new-city`. Edit `blocks.json` only. Keep the top-level `seed` integer and `items` nonempty. Each item needs a `kind`. See `atmos.json → cityAssets.kinds` for defaults and inclusive limits. Use `city` for the prelit Palma demo. Its baked data is layout-specific.

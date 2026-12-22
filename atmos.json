@@ -136,9 +136,14 @@
         "city-scene.js",
         "materials/surface-hd.webp",
         "district.js",
-        "materials/canopy.png"
+        "materials/canopy.png",
+        "blocks-street.jpg",
+        "blocks-overhead.jpg"
       ],
-      "edit": "blocks.json"
+      "edit": "blocks.json",
+      "query": {
+        "mode": ["preview", "lite"]
+      }
     }
   },
   "symbols": [

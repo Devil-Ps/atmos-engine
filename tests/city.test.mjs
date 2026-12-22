@@ -102,6 +102,34 @@ test(
     await page.tap("button");
     assert.equal(await page.textContent("button"), "返回近景");
     await capture("starter");
+    // Static mode must remain usable on a desktop with GPU acceleration
+    // disabled, or when a JS module cannot be fetched.
+    const fallback = await browser.newPage({
+      viewport: { width: 960, height: 640 },
+    });
+    const paths = [];
+    fallback.on("request", (r) => paths.push(new URL(r.url()).pathname));
+    await fallback.goto(base + "blocks/?mode=preview");
+    await fallback.locator("button").click();
+    assert.equal(await fallback.locator("button").textContent(), "返回街区");
+    assert.ok(!paths.some((url) => /\.(js|json|webp)$/.test(url)));
+    await fallback.route("**/city-scene.js", (route) => route.abort());
+    await fallback.goto(base + "blocks/");
+    await fallback.waitForSelector("body[data-mode=preview]");
+    assert.match(await fallback.locator("output").innerText(), /引擎模块/);
+    await fallback.unroute("**/city-scene.js");
+    await fallback.addInitScript(() =>
+      Object.defineProperty(window, "WebGL2RenderingContext", {
+        value: undefined,
+      }),
+    );
+    await fallback.reload();
+    await fallback.waitForSelector("body[data-mode=preview]");
+    assert.match(await fallback.locator("output").innerText(), /WebGL 2/);
+    await fallback.close();
+    await page.goto(base + "blocks/?mode=lite");
+    await page.waitForSelector("body[data-ready][data-mode=lite]");
+    await capture("blocks-lite");
     await page.goto(base + "blocks/");
     await page.waitForSelector("body[data-ready]");
     await page.tap("button");
