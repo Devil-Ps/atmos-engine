@@ -16,10 +16,41 @@ python3 -m http.server 3000 --directory ../palma-site
 | 任务 | 模板 | 生成后优先改 | 在线样例 |
 | --- | --- | --- | --- |
 | 最小页面、产品展示 | `starter` | `index.html` 内的几何和机位 | [起步](https://devil-ps.github.io/atmos-engine/gallery/start.html) |
-| 城市鸟瞰、园区、地块 | `city` | `district.js` 管模型和机位，`city.js` 管交互，`city.css` 管样式 | [街区](https://devil-ps.github.io/atmos-engine/gallery/city.html) |
+| 新街区、园区、批量生成 | `blocks` | `blocks.json` 的 items 数组 | [清单模板](https://devil-ps.github.io/atmos-engine/gallery/blocks.html) |
+| Palma 鸟瞰与烘焙光照 | `city` | `district.js` 管模型和机位，`city.js` 管交互，`city.css` 管样式 | [街区](https://devil-ps.github.io/atmos-engine/gallery/city.html) |
 | 材质调试、导出参数 | `materials` | `specimens.js` 换样品，`materials.js` 接编辑器 | [材质](https://devil-ps.github.io/atmos-engine/gallery/materials.html) |
 | 天空、昼夜、GI、水面 | `sky` | `terrace.js` 和 `sky.js` | [光照](https://devil-ps.github.io/atmos-engine/gallery/sky.html) |
 | 普通建筑展廊 | `gallery` | `gallery.js` | [展廊](https://devil-ps.github.io/atmos-engine/gallery/) |
+
+## 用清单搭街区 / Build from data
+
+For a new site run `node tools/scaffold.mjs blocks ../new-city`. Edit `blocks.json` only. Keep the top-level `seed` integer and `items` nonempty. Each item needs a `kind`. See `atmos.json → cityAssets.kinds` for defaults and inclusive limits. Use `city` for the prelit Palma demo. Its baked data is layout-specific.
+
+每个资源都支持米制 `x,y,z` 和绕 Y 轴的 `rotation`，默认全为零。正角从 +Z 转向 +X，单位为度。固定种子和数组顺序可重现几何。按地块中心定位，自行留出路宽、行车间距和退界。资源不会避让或自动寻路。
+
+| kind | 使用方法 |
+| --- | --- |
+| `building`、`hotel` | 楼房宽深各 12–60 米，层数 1–24，外立面样式 0–3，`color` 为 #rrggbb。远楼设 `detail:false`。酒店是 15 × 15 米的转角建筑。 |
+| `road`、`intersection` | 直路沿 Z 轴，长 5–300 米，宽 6–32 米，两侧另有各 1.98 米人行道。路口自带场地、四条进路和信号灯，单个街区放一次即可。 |
+| `tree`、`palm` | 用 `height` 与 `radius` 控制树高和冠幅半径。 |
+| `vehicle` | `model` 取 sedan、estate 或 taxi。车头默认朝 +Z，可改车漆 `color`。 |
+| `terrace`、`skyline` | 露天咖啡座、街区外围远楼。 |
+
+把下面的数组作为 `blocks.json` 的 `items`，或从脚本传给 `buildCity`。完整可运行页面在 [blocks.html](https://devil-ps.github.io/atmos-engine/gallery/blocks.html)。
+
+```js
+import { buildCity, cityMaterials } from "./city-assets.js";
+const items = [
+  {kind:"intersection"},
+  {kind:"building", x:-17, z:-17, floors:4, style:2, color:"#e4b588"},
+  {kind:"palm", x:-7, z:-14, height:6},
+  {kind:"vehicle", x:2, z:-11, rotation:180, model:"taxi"}
+];
+const geometry = buildCity(items, {seed:42});
+const surfaces = cityMaterials(); // { materials, pbr }
+```
+
+也可从同一模块导入 `createCityAssets`，用 `createCityAssets({seed:42}).add(item).add(next).finish()` 生成一份可剔除、分级的索引网格。每个构建器只调用一次 finish。将 geometry 和展开的 surfaces 传给场景，沿用模板的 lighting、environment 和机位。需要整个 Palma 清单时，从 city 模板的 `district.js` 导入 `districtPlan()`，将返回值写入 blocks 的 items。
 
 ## 嵌入已有页面 / Embed a city
 
@@ -35,6 +66,7 @@ export async function mountCity(canvas) {
   return {
     overhead: () => app.show(1),
     afternoon: () => app.environment.set(cityLight.afternoon),
+    amber: () => app.setLook({film:"amber", filmIntensity:0.7}),
     reset: () => app.orbit?.reset(),
     dispose: () => app.dispose()
   };
@@ -46,27 +78,28 @@ export async function mountCity(canvas) {
 ## 修改范围 / Edit map
 
 - **镜头**　`cityViews` 含眼睛位置 eye、目标 target、轨道距离和仰角范围。页面 `?view=1` 至 `4`，API `app.show(0)` 至 `app.show(3)`。镜头可拖动、双指或滚轮缩放、双击复位。角度单位为度。街区和俯视允许整周环绕，酒店与路口用 azimuth 限制水平角，避免进入建筑。零度朝 +Z，正角指向 +X。远裁面按米计，近裁面为 far / 1800。
-- **街区**　`createDistrict({ seed: 208, cars: true, trees: true, gi: false })` 可改随机种子、隐藏车辆和树木。核心建筑见 `hotel()` 与 `building(x,z,width,depth,floors,color,style)`。修改布局时先关闭 `gi`。换地块后旧的街区探针不再匹配。示例为静态虚构街区，窗户为不透明反光面，车辆不模拟交通。
-- **日照**　`?sky=noon`、`afternoon`、`evening`。太阳、天空和阴影实时更新。示例的间接光基于午后静态烘焙，随天光调色。需要分时光照时参考 sky 模板。
+- **街区**　`createDistrict({ seed: 208, cars: true, trees: true, gi: false })` 可改随机种子、隐藏车辆和树木。在 `districtPlan()` 编辑布局，在 `city-assets.js` 修改构件。非默认种子、隐藏车辆或树木时自动跳过 Palma 烘焙。手改布局或反照率时须自行关闭 `gi`，重烘后再开启。示例为静态虚构街区，窗户为不透明反光面，车辆不模拟交通。
+- **日照**　`?sky=noon`、`afternoon`、`evening`。太阳、天空和阴影实时更新。间接光按太阳方向混合天空、灯具和三个时段的太阳贡献。局部倒影使用固定午后环境图，随天空亮度和颜色变化。
+- **调色**　`?film=coast`、`amber`、`neutral`。通过 `app.setLook({film:"coast",filmIntensity:0.8})` 动态调整，强度 0–1。原色档保留场景基础对比度和饱和度。
 - **性能**　`?quality=auto`、`eco`、`high`。默认自适应。静态页面复用 `mountSpace` 的按需渲染，不需要再开逐帧循环。
 - **材质**　`Batch.box(center,size,"#ffffff",pbrIds.concrete)` 的白色保留预设原色。运行时可用 `app.pbr.set("concrete",{ roughness: 0.72 })`。启用 PBR 需要 `scene.pbr`。混用旧材质时补齐清单中的 `legacyMaps`。积水平面反射和 pool 互斥。需要外部预设时另复制清单中的 profiles 文件。
 - **资源路径**　普通模板贴图相对于 HTML 地址，改成跨目录引用时用 `new URL("./materials/surface.webp", import.meta.url).href`。生成器仅复制运行所需文件。烘焙器和文档留在独立包。
 
 ## 重烘焙 / Rebake
 
-在完整工具包根目录中编辑 `district.js` 并使 `probeScene()` 与最终几何、材质和日照一致。使用 C++17 编译器和 Node 执行以下命令。把更新后的模块和 `gi/district.rgb`、`gi/district.dir` 一起复制回项目，恢复 `gi: true`。
+在完整工具包根目录中编辑 `district.js` 并使 `probeScene()` 与最终几何、材质和日照一致。使用 C++17 编译器和 Node 24 执行以下命令。把更新后的场景模块与 `gi/district*` 的 12 个文件一起复制回项目，恢复 `gi: true`。
 
 ```sh
 g++ -std=c++17 -O3 tools/bake.cpp -o tools/bake
 node tools/example-district.mjs
 ```
 
-源码仓库的持久修改放在 `examples/gallery/`。从那里修改模板后重新构建工具包。在导出目录重烘后，将两个探针文件复制回 `examples/gallery/gi/` 再构建。勿把 `web3d-kit/` 或 `dist/` 当成源码。
+源码仓库的持久修改放在 `examples/gallery/`。从那里修改模板后重新构建工具包。在导出目录重烘后，将 5 对 .rgb/.dir、-radiance.png 和 -contact.png 复制回 `examples/gallery/gi/` 再构建。勿把 `web3d-kit/` 或 `dist/` 当成源码。
 
 ## 验收 / Verify
 
-加载后检查资源请求、浏览器控制台和非空画面。对 city 与 starter 可等待 `body[data-ready="true"]` 再等时间采样稳定。用 390 × 844 竖屏与桌面分别切换视角，测试缩放与复位。仓库内的 `npm run build && npm test` 需要 Chromium。API 细节见[完整使用手册](https://devil-ps.github.io/atmos-engine/gallery/README.md)。
+加载后检查资源请求、浏览器控制台和非空画面。对 city、blocks 与 starter 可等待 `body[data-ready="true"]` 再等时间采样稳定。用 390 × 844 竖屏与桌面分别切换视角，测试缩放与复位。仓库内的 `npm run build && npm test` 需要 Chromium。API 细节见[完整使用手册](https://devil-ps.github.io/atmos-engine/gallery/README.md)。
 
 ## 给其他 AI 的提示词 / Prompt
 
-> 先读 https://github.com/Devil-Ps/atmos-engine 的 AI.md 和 atmos.json。下载独立工具包，用 city 模板生成新目录，复用内置渲染器、灯光、材质和控制器。保留近景与鸟瞰、手机触摸操作。将场景改成我的项目需要的街区，改变布局后关闭旧 GI 或重烘。验证桌面和手机宽度，列出改动文件与实测限制。
+> 先读 https://github.com/Devil-Ps/atmos-engine 的 AI.md 和 atmos.json。下载独立工具包，用 blocks 模板生成新目录并编辑 blocks.json，复用内置渲染器、灯光、材质和控制器。保留近景与鸟瞰、手机触摸操作。根据我的项目需求填写清单。需要 Palma 分时光照时改用 city 模板，改变布局后关闭旧 GI 或重烘。验证桌面和手机宽度，列出改动文件与实测限制。

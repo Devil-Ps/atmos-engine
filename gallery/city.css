@@ -255,3 +255,17 @@ p span {
     top: 48%;
   }
 }
+
+@media (max-width: 380px) {
+  .options {
+    gap: 2px;
+    padding: 0 5px;
+  }
+  .options svg {
+    display: none;
+  }
+  .brand {
+    font-size: 10px;
+    letter-spacing: 0.14em;
+  }
+}

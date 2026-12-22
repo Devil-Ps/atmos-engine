@@ -12,7 +12,8 @@
 ## Templates
 
 - [Minimal standalone page](https://devil-ps.github.io/atmos-engine/gallery/start.html) Product or landing-page starting point.
-- [Aerial city](https://devil-ps.github.io/atmos-engine/gallery/city.html) Four orbit views, procedural city blocks, baked indirect light.
+- [JSON city builder](https://devil-ps.github.io/atmos-engine/gallery/blocks.html) Scaffold blocks and edit [blocks.json](https://devil-ps.github.io/atmos-engine/gallery/blocks.json). See cityAssets in the manifest for buildings, roads, trees and vehicles.
+- [Aerial city](https://devil-ps.github.io/atmos-engine/gallery/city.html) Four orbit views, directional GI, local reflections, contact shadows and three film looks.
 - [PBR editor](https://devil-ps.github.io/atmos-engine/gallery/materials.html) Edit and export seven surfaces.
 - [Daylight lab](https://devil-ps.github.io/atmos-engine/gallery/sky.html) Sky, exposure, daylight probes and water.
 

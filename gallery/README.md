@@ -1,10 +1,10 @@
-# Atmos Web3D Kit v0.7.1
+# Atmos Web3D Kit v0.8.0
 
 ## AI 与城市模板
 
 先读 [AI 接入指南](https://devil-ps.github.io/atmos-engine/AI.md) 和 [资源清单](https://devil-ps.github.io/atmos-engine/atmos.json)，独立包根目录也有相同的 AI.md 和 atmos.json。执行 `node tools/scaffold.mjs city ../palma-site`，将生成目录交给静态服务器。模板名换成 `starter` 可生成最小产品页。现有目录不会被覆盖。
 
-[棕榈街区](https://devil-ps.github.io/atmos-engine/gallery/city.html) 的 `district.js` 同时供浏览器和离线脚本调用。默认 `createDistrict()` 不加载 GI，示例页显式使用 `createDistrict({gi:true})` 加载对应的 26 × 12 × 26 探针场。改动几何或材质后请查看 AI.md 的重烘说明。现场灯光与阴影更新时，静态探针仅调整颜色。建筑窗格、车辆和棕榈树以鸟瞰展示为目标，未制作室内和交通仿真。
+[棕榈街区](https://devil-ps.github.io/atmos-engine/gallery/city.html) 的 `district.js` 同时供浏览器和离线脚本调用。默认 `createDistrict()` 不加载 GI，示例页显式使用 `createDistrict({gi:true})` 加载对应的 26 × 12 × 26 探针场。改动几何或材质后请查看 AI.md 的重烘说明。间接光混合天空、灯具与三个太阳方向的贡献，街区反射与地面接触遮蔽采用离线图。建筑窗格、车辆和棕榈树以鸟瞰展示为目标，未制作室内和交通仿真。
 
 `Space.lens` 可选配置 `{fov:41, portraitFov:57, far:216}`，单位为度与米。宽高比低于 0.75 时使用竖屏角度。远近裁面比例保持 1800。近景可传 `orbit.azimuth: [2, 88]`，相机相对于焦点的水平角从 +Z 向 +X 增加，范围 −180 到 180 度。省略时可连续绕行。批量生成街区时可使用 `Batch.addPacked(geometry, levels)`，传入索引网格及 Float32 的 position、normal、uv、surface 属性，最后一项为线性 RGB 乘色及材质编号。按街区切块有利于视锥剔除。表面编号在同一三角形内保持一致。
 
@@ -13,6 +13,14 @@
 打开 [日晷展廊](https://devil-ps.github.io/atmos-engine/gallery/) 查看示例。[下载最新独立包](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip)，内含 Three.js、引擎、材质和一个无需泳池、烘焙文件或框架的示例。将整个目录交给静态服务器即可运行。也可在解压后的目录执行 `python3 -m http.server 3000`，然后打开 http://localhost:3000/ 。直接双击 HTML 会受浏览器本地模块权限限制。
 
 从仓库构建时执行 `npm ci` 和 `npm run build:kit`，输出目录为 `web3d-kit`。执行 `npm run build` 还会把示例同步到 `dist/gallery/`。每次构建都会重新生成产物。请在仓库的 `examples/gallery/` 或你自己的项目中修改示例。
+
+## v0.8 城市与调色
+
+运行 `node tools/scaffold.mjs blocks ../new-city`。用 `blocks.json` 的 items 布置场景，`city-assets.js` 提供 `buildCity`、`createCityAssets` 与 `cityMaterials`。坐标单位为米，绕 Y 轴旋转用度。查看 atmos.json 的 cityAssets 以获取九类资源的范围与默认值。新布局默认独立于 Palma 烘焙。
+
+`app.setLook({film:"coast",filmIntensity:0.8})` 控制阴影与亮部色调、高光压缩和暗角。film 可选 neutral、coast、amber，强度 0–1。直接给 `scene.look` 传入同样字段可指定首帧效果。
+
+若有对应烘焙，在 `scene.pbr` 上配置 `radiance:{url,position:[0,5,0],halfSize:[18,17,18],strength:0.86}` 和 `groundOcclusion:{url,span:64,strength:1}`。两项可独立省略，strength 为 0–1。position 是探针位置和校正盒中心，halfSize 是半边长。地面图覆盖世界原点周围 span 米见方的 XZ 平面。用 `bakeLocalLighting(scene,{position:[0,5,0],span:64})` 生成两张匹配的图，参数与文件格式见 tools/probes.mjs。脚本用 Node 24 运行。
 
 ## v0.7 材质工作台
 
@@ -165,7 +173,7 @@ const view = {
 
 ## 在新项目里烘焙 GI
 
-下载包或运行 `npm run build:kit` 后进入 web3d-kit 目录。以下步骤使用 Node 22.12+ 和 C++17，在 Linux 上验证过。只在制作阶段运行，网页无需编译器。
+下载包或运行 `npm run build:kit` 后进入 web3d-kit 目录。以下步骤使用 Node 24 和 C++17，在 Linux 上验证过。只在制作阶段运行，网页无需编译器。
 
 ```sh
 g++ -O3 -std=c++17 tools/bake.cpp -o tools/bake
@@ -183,7 +191,7 @@ scene.lighting.irradiance = {
 
 实际项目可在浏览器和离线脚本里共用一个无 DOM 依赖的建模函数。在 `tools/example-bake.mjs` 给 `bakeProbes` 传入几何及配置。可按材质编号指定线性反照率 albedos、发光颜色 emitters、可透过直射光的 windows 编号数组。输出目录须已存在。探针场中心在 [0, room[1]/2, 0]。没有方向文件时省略 direction 即可使用无方向探针。
 
-在引擎源码仓库里也可以导出 `probeScene()`，运行 `npm run bake -- /src/scene/my-space.ts`。烘焙处理静态漫反射，编辑器调色不会重新计算遮挡与反弹路径。移动光源、改变开窗或大幅更改材质反照率后请重新烘焙。接触阴影的离线工具仍在源码仓库内单独维护。
+在引擎源码仓库里也可以导出 `probeScene()`，运行 `npm run bake -- /src/scene/my-space.ts`。烘焙处理静态漫反射，编辑器调色不会重新计算遮挡与反弹路径。移动光源、改变开窗或大幅更改材质反照率后请重新烘焙。城市地面接触阴影由独立包的 bakeLocalLighting 生成。泳馆的三维遮蔽场工具在源码仓库内维护。
 
 ## v0.6 环境控制器
 

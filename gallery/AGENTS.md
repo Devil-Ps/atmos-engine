@@ -4,12 +4,12 @@ Start with [AI.md](AI.md) and [atmos.json](atmos.json). They describe the runnab
 
 ## Build a page
 
-- If you have the exported kit, serve the folder containing `atmos.js` over HTTP. Pick a template in `atmos.json`. Run `node tools/scaffold.mjs city ../new-site` for a standalone page, or copy `sharedFiles` and the selected template’s `files`, preserving paths. The starter is `start.html`. The city is `city.html`.
+- If you have the exported kit, serve the folder containing `atmos.js` over HTTP. Pick a template in `atmos.json`. Run `node tools/scaffold.mjs city ../new-site` for a standalone page, or copy `sharedFiles` and the selected template’s `files`, preserving paths. The starter is `start.html`. For a new city, scaffold `blocks` and edit `blocks.json`. See `cityAssets` in the manifest for all nine item kinds. The prelit Palma page is `city.html`.
 - In the source repository use Node 24, `npm ci`, then `npm run build:kit`. Edit `examples/gallery/` and rebuild. The sibling module `atmos.js` is generated. Avoid editing `dist/`, `web3d-kit/` or the Pages branch in the source checkout.
-- Reuse the supplied ES module, PBR IDs and environment controls. For a city variant, change the options, camera views or geometry in `district.js`. Set `gi: false` after layout changes until the probes match. Use one controller per canvas and dispose it on unmount.
+- Reuse the supplied ES module, PBR IDs and environment controls. For a Palma variant, change the options, camera views or districtPlan() in `district.js`. Set `gi: false` after layout changes until all 12 gi/district* files match. Rebuild from the full kit with Node 24, C++17 and tools/example-district.mjs. Use one controller per canvas and dispose it on unmount.
 - Use metres, +Y up, sRGB hex tints. Preserve `three-LICENSE.txt` and attribution. Never assume measured phone FPS from a software renderer.
 
 ## Validate changes
 
-- Source checkout with Playwright Chromium available: `npm run build:kit && node --test tests/catalog.test.mjs tests/city.test.mjs` for the catalog, starter and city. For engine changes use `npm run build && npm test`. If updating template assets, update the root manifest in the same change.
+- Source checkout with Playwright Chromium available: `npm run build:kit && node --test tests/catalog.test.mjs tests/city-lod.test.mjs tests/city.test.mjs` for the catalog, starter, blocks and city. For engine changes use `npm run build && npm test`. If updating template assets, update the root manifest in the same change.
 - Kit only: open the chosen page over HTTP, verify no failed requests or WebGL errors, then test orbit, zoom, reset and portrait layout. See [AI.md](AI.md) for details.
