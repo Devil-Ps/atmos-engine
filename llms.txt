@@ -1,0 +1,23 @@
+# Atmos Engine
+
+> Portable WebGL 2 renderer for original 3D websites. Browser ES module with bundled Three.js, PBR surfaces, lighting, orbital cameras and mobile controls. Use one template and its listed files. All file lists are relative to the exported web3d-kit directory.
+
+## Start here
+
+- [AI integration guide](https://devil-ps.github.io/atmos-engine/AI.md) Short bilingual recipes, scene parameters and verification.
+- [Machine-readable manifest](https://devil-ps.github.io/atmos-engine/atmos.json) Match a task with a template, module names, required assets and test commands.
+- [Download the kit](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip) Unzip, serve over HTTP, edit a template. No npm runtime.
+- [Source and build instructions](https://github.com/Devil-Ps/atmos-engine) Editable examples are in examples/gallery.
+
+## Templates
+
+- [Minimal standalone page](https://devil-ps.github.io/atmos-engine/gallery/start.html) Product or landing-page starting point.
+- [Aerial city](https://devil-ps.github.io/atmos-engine/gallery/city.html) Four orbit views, procedural city blocks, baked indirect light.
+- [PBR editor](https://devil-ps.github.io/atmos-engine/gallery/materials.html) Edit and export seven surfaces.
+- [Daylight lab](https://devil-ps.github.io/atmos-engine/gallery/sky.html) Sky, exposure, daylight probes and water.
+
+## Optional
+
+- [Full kit manual](https://devil-ps.github.io/atmos-engine/gallery/README.md)
+- [Source contracts](https://github.com/Devil-Ps/atmos-engine/blob/main/src/engine/index.ts)
+- [Performance methodology](https://github.com/Devil-Ps/atmos-engine/blob/main/docs/performance.md)

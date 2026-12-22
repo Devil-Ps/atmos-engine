@@ -35,6 +35,8 @@ import { createMaterials, type MaterialConfig } from "./materials";
 import type { Point } from "./batch";
 export interface Space {
   geometry: T.BufferGeometry;
+  /** Vertical angles in degrees and far distance in metres. */
+  lens?: { fov: number; portraitFov?: number; far?: number };
   environment?: Partial<EnvironmentProfile>;
   /** Omit the background pass for sealed interiors with shaded windows. */
   skyBackground?: boolean;
@@ -55,6 +57,16 @@ export interface Space {
 }
 export type Quality = "auto" | "eco" | "high";
 export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
+  const {
+    fov = 64,
+    portraitFov = space.lens ? fov : 78,
+    far = 90,
+  } = space.lens ?? {};
+  if (
+    ![fov, portraitFov].every((n) => n > 0 && n < 180 && Number.isFinite(n)) ||
+    !(far > 0 && Number.isFinite(far))
+  )
+    throw Error("Invalid lens");
   const plane = space.pbr?.reflection;
   if (
     plane &&
@@ -90,7 +102,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     antialias: false,
   });
   renderer.info.autoReset = false;
-  const camera = new T.PerspectiveCamera(64, 1, 0.05, 90),
+  const camera = new T.PerspectiveCamera(fov, 1, far / 1800, far),
     mirrorCam = camera.clone();
   const scene = new T.Scene();
   scene.background = new T.Color(0xadcace);
@@ -393,7 +405,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     const w = Math.max(1, canvas.clientWidth),
       h = Math.max(1, canvas.clientHeight);
     camera.aspect = w / h;
-    camera.fov = camera.aspect < 0.75 ? 78 : 64;
+    camera.fov = camera.aspect < 0.75 ? portraitFov : fov;
     camera.updateProjectionMatrix();
     const cap =
       quality === "high"

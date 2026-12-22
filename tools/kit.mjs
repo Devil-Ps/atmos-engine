@@ -17,6 +17,11 @@ await cp("public/materials", outDir + "/materials", { recursive: true });
 await cp("examples/gallery", outDir, { recursive: true });
 await copyFile("public/three-LICENSE.txt", outDir + "/three-LICENSE.txt");
 await copyFile("docs/kit.md", outDir + "/README.md");
+for (const file of ["AI.md", "AGENTS.md", "llms.txt", "atmos.json"]) {
+  await copyFile(file, outDir + "/" + file);
+  if (process.argv.includes("--deploy") && file !== "AGENTS.md")
+    await copyFile(file, "dist/" + file);
+}
 const looks = JSON.parse(await readFile("src/engine/presets.json", "utf8"));
 await mkdir(outDir + "/looks", { recursive: true });
 for (const [name, patch] of Object.entries(looks)) {
@@ -59,9 +64,11 @@ if (process.argv.includes("--deploy")) {
 }
 // Offline production tools are only included in the downloadable kit.
 for (const file of [
+  "scaffold.mjs",
   "bake.cpp",
   "probes.mjs",
   "example-bake.mjs",
+  "example-district.mjs",
   "example-daylight.mjs",
   "surface-maps.mjs",
 ]) {

@@ -1,0 +1,127 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { preview } from "vite";
+import { chromium } from "playwright";
+test(
+  "generated city and starter run in isolated directories, including touch and orbit",
+  { timeout: 300000 },
+  async (t) => {
+    mkdirSync("test-results", { recursive: true });
+    const output = mkdtempSync(resolve("test-results/site-"));
+    t.after(() => rmSync(output, { recursive: true, force: true }));
+    for (const name of ["starter", "city"])
+      execFileSync(process.execPath, [
+        "web3d-kit/tools/scaffold.mjs",
+        name,
+        resolve(output, name),
+      ]);
+    const server = await preview({
+      configFile: false,
+      publicDir: false,
+      build: { outDir: output },
+      preview: { host: "127.0.0.1", port: 4286, strictPort: true },
+    });
+    t.after(() => server.httpServer.close());
+    const browser = await chromium.launch({
+      executablePath:
+        process.env.CHROMIUM_PATH ||
+        (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
+      args: ["--enable-unsafe-swiftshader"],
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    });
+    const errors = [];
+    const base = "http://127.0.0.1:4286/";
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("response", (r) => {
+      if (!r.ok() && r.status() !== 304) errors.push([r.status(), r.url()]);
+    });
+    page.on("request", (r) => {
+      if (!r.url().startsWith(base)) errors.push(r.url());
+    });
+    page.on("console", (m) => {
+      if (m.type() === "error" || m.text().includes("GL_INVALID"))
+        errors.push(m.text().slice(0, 480));
+    });
+    page.setDefaultTimeout(100000);
+    const settle = () =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            let frames = 6;
+            function advance() {
+              if (frames--) requestAnimationFrame(advance);
+              else resolve();
+            }
+            advance();
+          }),
+      );
+    async function capture(name) {
+      await settle();
+      const bytes = await page.screenshot({
+        type: "jpeg",
+        quality: 91,
+        path: "test-results/" + name + ".jpg",
+      });
+      assert.deepEqual(errors, []);
+      assert.ok(bytes.length > 16000);
+      return bytes;
+    }
+    await page.goto(base + "starter/");
+    await page.waitForSelector("body[data-ready]");
+    await page.tap("button");
+    assert.equal(await page.textContent("button"), "返回近景");
+    await capture("starter");
+    await page.goto(base + "city/?view=1&quality=auto&sky=afternoon");
+    await page.waitForSelector("body[data-ready]");
+    assert.equal(await page.locator("nav button").count(), 4);
+    const initial = await capture("city-touch");
+    await page.tap("#plus");
+    const zoomed = await capture("city-zoom");
+    assert.ok(!initial.equals(zoomed));
+    await page.tap("#reset");
+    await settle();
+    await page.selectOption("#quality", "eco");
+    await page.selectOption("#sun", "evening");
+    await page.tap("nav button:nth-child(2)");
+    assert.equal(await page.getAttribute("body", "data-view"), "2");
+    await page.setViewportSize({ width: 812, height: 375 });
+    const overhead = await capture("city-overhead");
+    await page.mouse.move(452, 190);
+    await page.mouse.down();
+    await page.mouse.move(292, 161);
+    await page.mouse.up();
+    const rotated = await capture("city-rotated");
+    assert.ok(!overhead.equals(rotated));
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [844, 390],
+      [1120, 700],
+    ]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(
+        await page.evaluate(() =>
+          [...document.querySelectorAll("select,button")].every((b) => {
+            const r = b.getBoundingClientRect();
+            return (
+              r.height >= 44 &&
+              r.left >= 0 &&
+              r.right <= innerWidth &&
+              r.top >= 0 &&
+              r.bottom <= innerHeight
+            );
+          }),
+        ),
+      );
+    }
+    assert.deepEqual(errors, []);
+  },
+);

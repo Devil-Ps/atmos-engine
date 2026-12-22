@@ -1,10 +1,31 @@
-# Atmos Engine v0.7 · Web 3D 美术工具包
+# Atmos Engine v0.7.1 · Web 3D 美术工具包
 
 为桌面和手机网页提供可复用的光照、材质、后期、相机和细节分级模块。用 TypeScript、Three.js、WebGL 2 和自写 GLSL 渲染，C++ 在离线阶段烘焙间接光。首个空间 **Bains du Midi** 为原创程序化建筑。模型、材质噪声、光照和环境音均在本项目生成，纹理细节来自四组 CC0 材质，运行时无需第三方资源服务器。
 
-![材质工作台](docs/materials.jpg)
+## 给 AI 的入口 / Start here
+
+[AI 接入指南](AI.md) · [模板与资源清单](atmos.json) · [llms.txt](llms.txt) · [AGENTS.md](AGENTS.md) · [下载完整工具包](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip)
+
+让 AI 先读 `AI.md` 和 `atmos.json`，按任务选择 `starter`、`city`、`materials`、`sky` 或 `gallery`。在解压后的 `web3d-kit` 根目录中执行以下命令。源码仓库需要先运行 `npm ci` 和 `npm run build:kit`。
+
+```sh
+node tools/scaffold.mjs city ../palma-site
+python3 -m http.server 3000 --directory ../palma-site
+```
+
+打开 <http://localhost:3000/>。目标目录必须为新目录。命令只复制对应模板及依赖，输出 `index.html`。已有网页可直接嵌入画布，接法见 [AI.md](AI.md)。需要从简单产品展示开始时，将命令中的 `city` 换成 `starter` 并换一个目录。
+
+## Palma · 棕榈街区
+
+[街区鸟瞰](https://devil-ps.github.io/atmos-engine/gallery/city.html) · [正午俯视](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=2&sky=noon) · [酒店近景](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=3) · [日落路口](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=4&sky=evening) · [最小页面](https://devil-ps.github.io/atmos-engine/gallery/start.html)
+
+![Palma 浏览器鸟瞰截图](docs/city.jpg)
+
+程序化生成的虚构街区，核心为一个十字路口周围的酒店、公寓、沿街店铺和广场。拖动环绕，滚轮或双指缩放，双击复位。可切换三个日照时段、四个机位和三档画质。[手机竖屏](docs/city-mobile.jpg) · [场景模块](examples/gallery/district.js)
 
 ## v0.7 材质库与编辑器
+
+![材质工作台](docs/materials.jpg)
 
 [打开材质工作台](https://devil-ps.github.io/atmos-engine/gallery/materials.html) · [积水倒影](https://devil-ps.github.io/atmos-engine/gallery/materials.html?material=puddle) · [鸟瞰](https://devil-ps.github.io/atmos-engine/gallery/materials.html?view=aerial) · [下载独立包](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip) · [快速接入](docs/kit.md#v07-材质工作台)
 

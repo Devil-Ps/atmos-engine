@@ -28,6 +28,29 @@ export class Batch {
     this.details.push(levels);
     if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
   }
+  /** Append an already transformed, multi-material chunk. Batch owns it after this call. */
+  addPacked(g: T.BufferGeometry, levels?: DetailLevel[]) {
+    const a = g.attributes;
+    if (
+      !g.index ||
+      !a.position?.count ||
+      g.index.count % 3 ||
+      Object.keys(a).length !== 4 ||
+      Object.entries({ position: 3, normal: 3, uv: 2, surface: 4 }).some(
+        ([key, size]) =>
+          a[key]?.itemSize !== size ||
+          a[key]?.count !== a.position.count ||
+          !(a[key].array instanceof Float32Array) ||
+          !a[key].array.every(Number.isFinite),
+      ) ||
+      !g.index.array.every((i) => i >= 0 && i < a.position.count)
+    )
+      throw Error(
+        "Expected an indexed Atmos mesh with position, normal, uv and surface",
+      );
+    this.parts.push(g);
+    this.details.push(levels);
+  }
   box(p: Point, size: Point, c: string, k = 0, rot?: Point) {
     this.add(new T.BoxGeometry(...size), p, c, k, rot);
   }

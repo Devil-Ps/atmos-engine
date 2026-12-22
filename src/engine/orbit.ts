@@ -3,6 +3,7 @@ import type { Point } from "./batch";
 
 export interface OrbitOptions {
   distance?: [number, number];
+  azimuth?: [number, number]; // signed degrees from +Z toward +X, within [-180, 180]
   elevation?: [number, number]; // degrees above the horizon
   bounds?: { min: Point; max: Point };
   onChange?: () => void;
@@ -20,6 +21,8 @@ export class OrbitRig {
   private goalYaw: number;
   private goalPitch: number;
   private goalDistance: number;
+  private minYaw = -Infinity;
+  private maxYaw = Infinity;
   private minPitch: number;
   private maxPitch: number;
   private minDistance: number;
@@ -47,7 +50,18 @@ export class OrbitRig {
     const bounds = options.bounds;
     if (bounds && target.some((v, i) => v < bounds.min[i] || v > bounds.max[i]))
       throw Error("Orbit focus outside bounds");
-    this.yaw = this.goalYaw = Math.atan2(d.x, d.z);
+    if (options.azimuth) {
+      const [low, high] = options.azimuth;
+      if (!(low >= -180 && low <= high && high <= 180))
+        throw Error("Invalid orbit azimuth");
+      this.minYaw = MathUtils.degToRad(low);
+      this.maxYaw = MathUtils.degToRad(high);
+    }
+    this.yaw = this.goalYaw = MathUtils.clamp(
+      Math.atan2(d.x, d.z),
+      this.minYaw,
+      this.maxYaw,
+    );
     this.pitch = this.goalPitch = MathUtils.clamp(
       Math.atan2(d.y, Math.hypot(d.x, d.z)),
       this.minPitch,
@@ -62,7 +76,7 @@ export class OrbitRig {
   }
   rotate(dx: number, dy: number) {
     this.options.onChange?.();
-    this.goalYaw -= dx;
+    this.goalYaw = MathUtils.clamp(this.goalYaw - dx, this.minYaw, this.maxYaw);
     this.goalPitch = MathUtils.clamp(
       this.goalPitch + dy,
       this.minPitch,
@@ -81,8 +95,9 @@ export class OrbitRig {
   reset() {
     this.options.onChange?.();
     [this.goalYaw, this.goalPitch, this.goalDistance] = this.initial;
-    this.goalYaw +=
-      Math.round((this.yaw - this.goalYaw) / (Math.PI * 2)) * Math.PI * 2;
+    if (!this.options.azimuth)
+      this.goalYaw +=
+        Math.round((this.yaw - this.goalYaw) / (Math.PI * 2)) * Math.PI * 2;
   }
   step(camera: PerspectiveCamera, dt: number, force = false) {
     if (

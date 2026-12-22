@@ -27,7 +27,7 @@ jobs:
       - run: npm run build
       - name: Validate the kit and publish a reusable download
         run: |
-          node --test tests/reuse.test.mjs tests/environment.test.mjs tests/pbr.test.mjs
+          node --test tests/reuse.test.mjs tests/environment.test.mjs tests/pbr.test.mjs tests/catalog.test.mjs
           zip -qr dist/atmos-web3d-kit.zip web3d-kit
           unzip -tq dist/atmos-web3d-kit.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
