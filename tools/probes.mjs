@@ -125,7 +125,7 @@ function packTriangles(geometry, albedos, emitters, windows) {
 }
 
 // Raw numerical PNG, no gamma or colour profile. Avoid image codec dependencies.
-function png(bytes, w, h, channels) {
+export function png(bytes, w, h, channels) {
   const uint = (n) => {
     const b = Buffer.alloc(4);
     b.writeUInt32BE(n);

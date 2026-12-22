@@ -47,3 +47,7 @@
 `npm run contact` 通过 Vite 在 Node 端调用 hall() 获取实际网格，读取 35,364 个三角形。C++ 在 256 × 128 × 512 栅格上记录表面占用，再从每个输出采样点沿 72 个球面方向评估约 1 米范围的遮挡。近处遮挡权重更大。输出 128 × 64 × 256 的单通道可见度场，量化为 64 级，按 X、Y、Z 顺序存放，X 变化最快。分发文件为 gzip 数据流。部署时按二进制文件原样提供，不要将其自身标记为 HTTP Content-Encoding: gzip。
 
 WebGL 按几何法线向外偏移约 19.5 cm，再三线性查询 R8 三维纹理，减弱自遮挡。纹理占约 2 MiB。没有 DecompressionStream 的浏览器保留基于距离的基础阴影。场景修改后需重新烘焙。该近似不支持移动物体实时改变遮蔽，细杆的接触区也受栅格间距限制。
+
+## 城市表面数据图
+
+`public/materials/urban.png` 由本仓库的 `tools/urban-map.mjs` 根据固定种子生成，无外部素材。R 为竖向雨痕，G 为多尺度污渍，B 为细裂纹。使用无颜色空间的线性数据采样、重复寻址和 mip 过滤。它只在场景配置 urban 时加载。重新生成可执行 `node tools/urban-map.mjs public/materials/urban.png`。

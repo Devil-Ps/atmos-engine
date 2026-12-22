@@ -77,7 +77,13 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
       xyz.push(ox + c * x + s * z, y + rootY, oz - s * x + c * z);
       surface.push(r * l * shade, g * l * shade, bl * l * shade, k);
     }
-    uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+    if (k === road) {
+      const cross =
+        Math.abs(b[0] - a[0]) > Math.abs(d[2] - b[2]) * 1.8 &&
+        Math.abs(b[0] - a[0]) > 100;
+      for (const [x, , z] of [a, b, d, e])
+        uv.push(...(cross ? [z, x] : [x, z]));
+    } else uv.push(0, 0, 1, 0, 1, 1, 0, 1);
     indices.push(n, n + 1, n + 2);
     if (!fine) coarse.push(n, n + 1, n + 2);
     if (d[0] !== e[0] || d[1] !== e[1] || d[2] !== e[2]) {
@@ -120,6 +126,14 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
       col,
       k,
     );
+  }
+  // Reserve UV.x >= 2 for window bays on the opaque city glass material.
+  // The integer pair selects a stable interior, the remainder is pane-local U.
+  function windowBay(x, y, z, w, h, tint, shade = 0.75) {
+    front(x, y, z, w, h, tint, metal, shade);
+    const tag =
+      2 + 2 * (Math.abs(Math.round(ox * 37 + oz * 11 + x * 173 + y * 91)) % 97);
+    for (let i = uv.length - 8; i < uv.length; i += 2) uv[i] += tag;
   }
   function flat(x, y, z, w, l, col, k = stone, shade = 1) {
     w /= 2;
@@ -186,7 +200,7 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
           ww = pitch * (deco ? 0.88 : 0.61);
         if (!j) {
           front(x, 1.71, 0.06, pitch - 0.19, 2.8, ink, metal);
-          front(x, 1.7, 0.08, pitch - 0.34, 2.51, pick(panes), metal);
+          windowBay(x, 1.7, 0.08, pitch - 0.34, 2.51, pick(panes));
           if (detailed) {
             box(x, 1.68, 0.123, 0.065, 2.7, 0.093, cream);
             box(x - pitch / 2 + 0.15, 1.66, 0.16, 0.28, 3, 0.34, col);
@@ -220,14 +234,13 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
         if (!deco)
           front(x, y, 0.029, ww + 0.24, 2.16, style === 1 ? cream : ink);
         const tone = pick(panes);
-        front(
+        windowBay(
           x,
           y,
           0.06,
           ww,
           1.92,
           deco ? pick(["#608e94", "#386574", "#577781", "#246076"]) : tone,
-          metal,
           0.35,
         );
         if (deco && detailed) {
@@ -404,7 +417,23 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
             );
         }
       }
-    } else box(0, h + 0.75, 0, 4, 1.5, 4, col);
+    } else {
+      // Distant roofs still need a parapet, access core and equipment silhouette.
+      const side = style % 2 ? -1 : 1;
+      box(-side * w * 0.17, h + 0.85, -d * 0.16, 3.9, 1.7, 3.6, col);
+      box(-side * w * 0.17, h + 1.73, -d * 0.16, 4.12, 0.12, 3.85, cream);
+      for (const s of [-1, 1]) {
+        box(0, h + 0.18, s * (d / 2 - 0.094), w, 0.36, 0.17, col);
+        box(s * (w / 2 - 0.094), h + 0.18, 0, 0.17, 0.36, d, col);
+      }
+      for (let i = 0; i < 1 + (style % 3); i++) {
+        const x = side * w * 0.23,
+          z = -d * 0.23 + i * 2.18;
+        box(x, h + 0.52, z, 1.84, 1, 1.62, "#aea998");
+        flat(x, h + 1.03, z, 1.28, 1.18, steel, metal);
+        front(x, h + 0.54, z + 0.82, 1.3, 0.56, steel, metal);
+      }
+    }
     flush();
     return h;
   }
@@ -590,8 +619,26 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
           box(x, h * 0.5, z, 17.6, h, 16, tone);
           box(x, h + 0.29, z, 17.8, 0.58, 16.2, white);
           box(x - 3, h + 1.36, z + 2, 4, 2, 5, tone);
-          for (let y = 2; y < h - 1; y += 3.15)
+          for (let y = 2; y < h - 1; y += 3.15) {
             front(x, y, z + 8.04, 16.56, 1.58, pick(panes), metal);
+            front(x, y - 0.91, z + 8.065, 16.85, 0.14, cream);
+          }
+          const pitch = j % 2 === 0 ? 2.78 : 4.15;
+          for (let dx = -8.28; dx < 8.36; dx += pitch)
+            front(x + dx, h * 0.5, z + 8.08, 0.21, h, tone);
+          // Return glazing along the exposed side wall.
+          for (const sign of [-1, 1]) {
+            const sx = x + sign * 8.84;
+            for (let y = 2; y < h - 1; y += 3.15)
+              quad(
+                [sx, y - 0.76, z + sign * 7],
+                [sx, y - 0.76, z - sign * 7],
+                [sx, y + 0.76, z - sign * 7],
+                [sx, y + 0.76, z + sign * 7],
+                glass,
+                metal,
+              );
+          }
         }
       }
       for (let side of [-1, 1]) {
@@ -625,7 +672,7 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
     cylinder(0, 0.77, 0, 0.224, height - 0.77, "#997655", stone, 0.122, 7);
     cylinder(0, height - 0.59, 0, 0.176, 0.735, "#645134", stone, 0.27, 7);
     for (let i = 0; i < 20; i++) {
-      const az = i * 2.39996 + x,
+      const az = i * 2.39996 + 0.38 * rootX + 0.17 * rootZ,
         u = sin(az),
         v = cos(az),
         t = i / 20;
@@ -671,9 +718,9 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
     flush();
   }
   // Cars use a tapered beltline, inset glass cabin, wheels, bumpers and lamps.
-  function car(x, z, a, col, variant = 0) {
+  function car(x, z, a, col, variant = 0, moving = false) {
     frame(x, z, a);
-    flat(0, 0.026, 0, 1.94, 4.26, "#15171a", road);
+    if (!moving) flat(0, 0.026, 0, 1.94, 4.26, "#15171a", road);
     const long = variant % 3 === 0,
       roof = long ? 1.53 : 1.38;
     // Horizontal contour rings form the rolled shoulder, bonnet and roof.
@@ -798,6 +845,64 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
         flat(sign * width * 0.25, 0.014, z, 0.12, 2, cream);
     }
   }
+  // Tapered sprays break up the crown silhouette. Keep a central group in LOD.
+  function sprays(x, y, z, radius, n) {
+    for (let j = 0; j < n; j++) {
+      const a = j * 2.399963 + rand() * 0.8,
+        dx = sin(a),
+        dz = cos(a);
+      const l = radius * (0.45 + rand() * 0.62),
+        w = 0.14 * radius;
+      const h = radius * (0.12 + rand() * 0.56);
+      const color = pick([
+        "#899b3f",
+        "#466638",
+        "#607931",
+        "#9ea94b",
+        "#6c823f",
+      ]);
+      const base = [x, y, z, 0.35],
+        tip = [x + l * dx, y + h, z + l * dz, 1.14];
+      const mid = [x + 0.55 * l * dx, y + h * 0.85, z + 0.55 * l * dz, 0.82];
+      const side = (k) => [
+        mid[0] + dz * w * k,
+        mid[1] - 0.083 * radius,
+        mid[2] - dx * w * k,
+        0.74,
+      ];
+      fine = j >= 9;
+      quad(base, tip, side(1), side(1), color, leaf);
+      quad(base, side(-1), tip, tip, color, leaf);
+    }
+    fine = false;
+  }
+  function shrub(radius) {
+    frame();
+    cylinder(
+      0,
+      0.15,
+      0,
+      radius * 0.63,
+      0.28,
+      "#997e64",
+      stone,
+      0.71 * radius,
+      8,
+    );
+    cylinder(
+      0,
+      0.43,
+      0,
+      radius * 0.59,
+      0.02,
+      "#463928",
+      stone,
+      0.59 * radius,
+      8,
+    );
+    sprays(0, 0.44, 0, radius, 34);
+    sprays(0, 0.53, 0, radius * 0.66, 17);
+  }
   function planting(height, radius) {
     frame();
     box(0, 0.33, 0, 1.64, 0.57, 1.64, "#b29476");
@@ -837,6 +942,16 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
       }
     }
     fine = false;
+    for (let j = 0; j < 8; j++) {
+      const a = 2.39996 * j;
+      sprays(
+        0.76 * radius * sin(a),
+        height - radius * (1.38 + rand() * 0.4),
+        0.76 * radius * cos(a),
+        radius * 0.54,
+        15,
+      );
+    }
   }
   const validate = (value, min, max, key) => {
     if (!Number.isFinite(value) || value < min || value > max)
@@ -909,6 +1024,9 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
           validate(radius ?? 2.5, 0.5, 6, "radius"),
         );
         break;
+      case "shrub":
+        shrub(validate(radius ?? 0.84, 0.4, 2, "radius"));
+        break;
       case "tree":
         planting(
           validate(height ?? 5, 3, 15, "height"),
@@ -924,6 +1042,7 @@ export function createCityAssets({ seed = 208, trees = true } = {}) {
           0,
           item.color ?? (model === "taxi" ? "#ffc341" : "#156583"),
           models[model],
+          item.moving === true,
         );
         break;
       }
@@ -955,7 +1074,7 @@ export function buildCity(items, options) {
   for (const item of items) builder.add(item);
   return builder.finish();
 }
-export function cityMaterials() {
+export function cityMaterials(settings = {}) {
   const library = createMaterialLibrary({ version: 1, surfaces: pbrDefaults });
   library.set("concrete", {
     color: "#fff9f2",
@@ -986,7 +1105,63 @@ export function cityMaterials() {
   const path = (file) =>
     new URL("materials/" + file + ".webp", import.meta.url).href;
   return {
+    urban: {
+      map: new URL("materials/urban.png", import.meta.url).href,
+      settings,
+    },
     materials: { age: path("age"), relief: path("relief") },
     pbr: { map: path("surface"), profile: library.read() },
+  };
+}
+
+// Four straight approaches share one 16 s cycle. The cross street is offset
+// by half a cycle. The wrap points are outside the intended camera envelope.
+export function crossingLanes() {
+  const paint = [
+    "#fbbe28",
+    "#e5ede7",
+    "#085980",
+    "#ad3019",
+    "#555e67",
+    "#daceb8",
+  ];
+  return Array.from({ length: 4 }, (_, i) => {
+    const dx = [0, 1, 0, -1][i],
+      dz = [1, 0, -1, 0][i];
+    const point = (d) => [d * dx - 1.87 * dz, d * dz + 1.87 * dx];
+    return {
+      from: point(-68),
+      to: point(68),
+      passes: [0, 1.45, 3.14].map((s, j) => ({
+        at: (i % 2) * 8 + s + (i > 1 ? 0.52 : 0),
+        color: paint[(i * 2 + j) % paint.length],
+      })),
+    };
+  });
+}
+export function cityTraffic({
+  lanes,
+  period = 16,
+  speed = 1,
+  playing = true,
+  model = "sedan",
+} = {}) {
+  return {
+    geometry: buildCity([
+      { kind: "vehicle", moving: true, color: "#ffffff", model },
+    ]),
+    lanes:
+      lanes ??
+      crossingLanes().map((lane) => ({
+        ...lane,
+        passes: lane.passes.map((pass) => ({
+          ...pass,
+          at: (pass.at * period) / 16,
+        })),
+      })),
+    period,
+    speed,
+    playing,
+    signals: lanes === undefined,
   };
 }

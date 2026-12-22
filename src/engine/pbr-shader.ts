@@ -1,5 +1,6 @@
 // Only linked for spaces opting into PBR. The 7 slots occupy 28 vec4s;
 // all sliders change existing uniforms, never the shader program.
+import { urbanGLSL } from "./urban-shader";
 const shared = `
 uniform vec4 pbrBase[7],pbrSurface[7],pbrLayer[7],pbrOptics[7];
 uniform sampler2D surfaceMap;
@@ -57,6 +58,7 @@ vec3 specularEnvironment(vec3 r,float rough){
 `;
 export const pbrGLSL =
   shared +
+  urbanGLSL +
   `
 uniform sampler2D pavementMirror;
 uniform vec2 mirrorScale;
@@ -79,6 +81,20 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
  float film=0.;
  vec3 n=geometric;
  if(road){
+   #ifdef URBAN
+   // Metre coordinates are authored in each road's local frame.
+   vec3 wear=texture2D(urbanMap,st/8.6).rgb;
+   float lane=abs(st.x);
+   float tracks=1.-smoothstep(.11,.48,abs(abs(lane-1.91)-.735));
+   float edge=smoothstep(4.72,5.76,lane);
+   float tire=tracks*(.15+.33*wear.g);
+   float slick=smoothstep(.62,.89,wear.g);
+   float grime=urbanWeights.y;
+   albedo*=1.-grime*clamp(tire+.36*slick+.62*wear.b+.15*edge,.0,.85);
+   albedo+=vec3(.056,.036,.016)*edge*wear.g*grime;
+   wet*=1.-grime*.44*(1.-wear.g);
+   rough+=grime*(.14*wear.b-.105*slick-.09*tire);
+   #endif
    float water=texture2D(surfaceMap,q*.27).b;
    float wetEdge=water+.105*(pattern-.5);
    float aa=max(.026,fwidth(wetEdge)*.64);
@@ -102,11 +118,29 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
    rough+=oxide*.28+brush*.08;
    n=bump(n,vec2(.08*grainNormal.x,brush*.52)*relief);
  }else if(k==18){
+   #ifdef URBAN
+   vec3 erosion=texture2D(urbanMap,uv/6.35).rgb;
+   float vertical=1.-abs(geometric.y);
+   float foot=1.-smoothstep(.12,1.5,P.y+.41*(erosion.g-.5));
+   float runs=smoothstep(.52,.88,erosion.r)*(.48+.52*erosion.g);
+   float dirt=vertical*(.39*runs+.42*foot);
+   dirt+=.38*erosion.b+.37*smoothstep(.54,.94,erosion.g);
+   // Roof bleaching and flaking road paint use the same filtered atlas.
+   float chips=smoothstep(.56,.82,erosion.g+.12*(pattern-.5));
+   float fade=clamp(dirt*urbanWeights.x,0.,.84);
+   if(P.y<.04&&geometric.y>.9)fade=urbanWeights.y*(.54*chips+.34*erosion.b+.095);
+   albedo*=1.-vec3(.92,.97,1.)*fade;
+   rough+=.11*fade;
+   #endif
    float streak=detailed?texture2D(surfaceMap,q*vec2(1.34,.26)).b:pattern;
    float holes=smoothstep(.52,.69,dot(grainNormal,grainNormal));
    albedo*=max(.16,.76+pattern*.4+age*((streak-.44)*.82-.55*holes));
    n=bump(n,grainNormal*.62*relief);
  }else if(leaf){
+   #ifdef URBAN
+   float mottling=texture2D(urbanMap,(P.xz+P.y*.31)*.48).g;
+   albedo*=mix(vec3(.51,.68,.56),vec3(1.25,1.12,.81),mottling);
+   #endif
    float mid=abs(st.x-.5);
    float w=max(.001,fwidth(st.x));
    float rib=1.-smoothstep(.015,.026+w,mid);
@@ -179,6 +213,10 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
    lit+=direct*nl*coat*(.04+.96*pow5(1.-vh))*specularDV(nh,nl,nv,coatR);
  }
  if(leaf)lit+=albedo*opt.x*direct*max(0.,dot(-n,light))*.78;
+ #ifdef URBAN
+ if(k==17&&st.x>=2.&&detailed&&urbanWeights.z>0.&&distance(P,cameraPosition)<61.)
+   lit=roomBehindPane(geometric,v,env,lit,nv);
+ #endif
  return lit;
 }
 `;

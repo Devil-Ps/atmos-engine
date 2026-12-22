@@ -4,6 +4,8 @@ import {
   pbrIds,
   type PBRConfig,
 } from "./pbr";
+import { trafficLayer, type TrafficConfig } from "./traffic";
+import { loadUrban, type UrbanConfig } from "./urban";
 import { loadLocalLighting } from "./local-lighting";
 import { paneGLSL } from "./pbr-shader";
 import { createExposureMeter } from "./exposure";
@@ -35,6 +37,8 @@ import { createLighting, type LightingConfig } from "./lighting";
 import { createMaterials, type MaterialConfig } from "./materials";
 import type { Point } from "./batch";
 export interface Space {
+  urban?: UrbanConfig;
+  traffic?: TrafficConfig;
   geometry: T.BufferGeometry;
   /** Vertical angles in degrees and far distance in metres. */
   lens?: { fov: number; portraitFov?: number; far?: number };
@@ -77,6 +81,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       !(plane.width > 0 && plane.length > 0 && Number.isFinite(plane.level)))
   )
     throw Error("需要单个有效水平反射面，不能与水池同时启用");
+  if (space.traffic && !space.pbr) throw Error("Traffic requires PBR");
   const pbr = space.pbr ? createMaterialLibrary(space.pbr.profile) : undefined;
   // Select the program once at load. Mixed scenes still support the old slots.
   const used = new Set<number>();
@@ -114,11 +119,12 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     initialSky && initialSky.solar[0] > 0
       ? { ...space.lighting, sun: initialSky.sun }
       : space.lighting;
-  const [lighting, materials, surfaceMap, local] = await Promise.all([
+  const [lighting, materials, surfaceMap, local, urban] = await Promise.all([
     createLighting(renderer, room, initialLight, small ? 1536 : 3072),
     createMaterials(space.materials, onlyPBR && !!space.pbr?.map),
     space.pbr?.map ? packedTexture(space.pbr.map) : null,
     loadLocalLighting(space.pbr),
+    loadUrban(space.urban),
   ]);
   const primary =
     space.detail === false
@@ -197,6 +203,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     ...materials.uniforms,
     ...pbr?.uniforms,
     ...local.uniforms,
+    ...urban.uniforms,
     surfaceMap: { value: surfaceMap ?? materials.uniforms.reliefMap.value },
     planarActive: { value: 0 },
     planarLevel: { value: plane?.level ?? -100 },
@@ -285,10 +292,16 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   room.material = new T.ShaderMaterial({
     uniforms: u,
     vertexShader: vertex,
-    defines: pbr ? { OPAQUE_PBR: 1, ...local.defines } : {},
+    defines: pbr ? { OPAQUE_PBR: 1, ...local.defines, ...urban.defines } : {},
     fragmentShader: surfaceShader(!!pbr, onlyPBR),
     side: T.FrontSide,
   });
+  const traffic = space.traffic
+    ? trafficLayer(space.traffic, screen, u, {
+        ...local.defines,
+        ...urban.defines,
+      })
+    : undefined;
   const sky = skyMesh(u);
   sky.visible = !!current;
   scene.add(room);
@@ -299,7 +312,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
         new T.ShaderMaterial({
           uniforms: u,
           vertexShader: vertex,
-          defines: local.defines,
+          defines: { ...local.defines, ...urban.defines },
           fragmentShader: common + paneGLSL,
           transparent: true,
           depthWrite: false,
@@ -347,6 +360,10 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     frame = 0,
     paused = false;
   let editing = false;
+  const stopUrban = urban.controls?.subscribe(() => {
+    frame = 0;
+    temporal.reset();
+  });
   const unwatchPBR = pbr?.subscribe(() => {
     editing = true;
     frame = 0;
@@ -593,6 +610,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     }
     dust.visible =
       u.sunRGB.value.x > 0.05 && quality !== "eco" && u.air.value > 0;
+    traffic?.sync();
     renderer.render(screen, camera);
     frame++;
     const measurement = stats.sample(dt);
@@ -620,6 +638,11 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     render,
     environment,
     pbr,
+    urban: urban.controls,
+    traffic: traffic?.control,
+    get trafficHz() {
+      return quality === "eco" ? 15 : small ? 24 : 30;
+    },
     art: createArtController(u, () => {
       frame = 0;
       temporal.reset();
@@ -670,6 +693,9 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       unwatchPBR?.();
       glass?.material.dispose();
       pane?.dispose();
+      traffic?.dispose();
+      stopUrban?.();
+      urban.dispose();
       local.dispose();
       surfaceMap?.dispose();
       observer.disconnect();

@@ -1,7 +1,9 @@
 {
   "seed": 11,
   "items": [
-    { "kind": "intersection" },
+    {
+      "kind": "intersection"
+    },
     {
       "kind": "building",
       "x": -17,
@@ -26,25 +28,61 @@
       "style": 1,
       "color": "#95b7b2"
     },
-    { "kind": "building", "x": 17, "z": 17, "floors": 2, "style": 3 },
-    { "kind": "building", "x": -17, "z": -33, "detail": false },
-    { "kind": "building", "x": -33, "z": -17, "detail": false },
-    { "kind": "palm", "x": -7.2, "z": -13.4 },
-    { "kind": "palm", "x": -7.2, "z": -21, "height": 7 },
-    { "kind": "palm", "x": 7.2, "z": 12 },
-    { "kind": "palm", "x": 7.2, "z": -19 },
-    { "kind": "tree", "x": -13, "z": -7.7 },
-    { "kind": "tree", "x": 7.5, "z": -11 },
-    { "kind": "tree", "x": -7.5, "z": 12 },
     {
-      "kind": "vehicle",
-      "x": 2,
-      "z": -12,
-      "color": "#cb492b",
-      "rotation": 180
+      "kind": "building",
+      "x": 17,
+      "z": 17,
+      "floors": 2,
+      "style": 3
     },
-    { "kind": "vehicle", "x": -2, "z": 11, "model": "estate" },
-    { "kind": "vehicle", "x": -11, "z": -2, "model": "taxi", "rotation": 90 },
+    {
+      "kind": "building",
+      "x": -17,
+      "z": -33,
+      "detail": false
+    },
+    {
+      "kind": "building",
+      "x": -33,
+      "z": -17,
+      "detail": false
+    },
+    {
+      "kind": "palm",
+      "x": -7.2,
+      "z": -13.4
+    },
+    {
+      "kind": "palm",
+      "x": -7.2,
+      "z": -21,
+      "height": 7
+    },
+    {
+      "kind": "palm",
+      "x": 7.2,
+      "z": 12
+    },
+    {
+      "kind": "palm",
+      "x": 7.2,
+      "z": -19
+    },
+    {
+      "kind": "tree",
+      "x": -13,
+      "z": -7.7
+    },
+    {
+      "kind": "tree",
+      "x": 7.5,
+      "z": -11
+    },
+    {
+      "kind": "tree",
+      "x": -7.5,
+      "z": 12
+    },
     {
       "kind": "vehicle",
       "x": 4.3,
@@ -52,6 +90,21 @@
       "color": "#e4d8c5",
       "rotation": 180
     },
-    { "kind": "vehicle", "z": 2, "rotation": -90, "color": "#f4efdf" }
-  ]
+    {
+      "kind": "shrub",
+      "x": -7.2,
+      "z": -17
+    }
+  ],
+  "urban": {
+    "aging": 0.82,
+    "grime": 0.94,
+    "interiors": 0.9,
+    "haze": 0.73
+  },
+  "traffic": {
+    "playing": true,
+    "speed": 0.83,
+    "model": "estate"
+  }
 }

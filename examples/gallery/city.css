@@ -269,3 +269,17 @@ p span {
     letter-spacing: 0.14em;
   }
 }
+#traffic[aria-pressed="true"] .play,
+#traffic[aria-pressed="false"] .pause {
+  display: none;
+}
+#traffic[aria-pressed="true"] {
+  background: #ffffff19;
+  color: var(--accent);
+}
+@media (max-height: 380px) {
+  aside {
+    display: flex;
+    top: 47%;
+  }
+}

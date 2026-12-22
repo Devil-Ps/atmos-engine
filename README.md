@@ -1,4 +1,4 @@
-# Atmos Engine v0.8.0 · Web 3D 美术工具包
+# Atmos Engine v0.9.0 · Web 3D 美术工具包
 
 为桌面和手机网页提供可复用的光照、材质、后期、相机和细节分级模块。用 TypeScript、Three.js、WebGL 2 和自写 GLSL 渲染，C++ 在离线阶段烘焙间接光。首个空间 **Bains du Midi** 为原创程序化建筑。模型、材质噪声、光照和环境音均在本项目生成，纹理细节来自四组 CC0 材质，运行时无需第三方资源服务器。
 
@@ -15,11 +15,19 @@ python3 -m http.server 3000 --directory ../palma-site
 
 打开 <http://localhost:3000/>。目标目录必须为新目录。命令只复制对应模板及依赖，输出 `index.html`。已有网页可直接嵌入画布，接法见 [AI.md](AI.md)。需要从简单产品展示开始时，将命令中的 `city` 换成 `starter` 并换一个目录。
 
+## v0.9 · 街区外观和动态交通
+
+[车流鸟瞰](https://devil-ps.github.io/atmos-engine/gallery/city.html?traffic=on) · [酒店窗景](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=3) · [路口日落](https://devil-ps.github.io/atmos-engine/gallery/city.html?view=4&sky=evening&traffic=on) · [静帧](https://devil-ps.github.io/atmos-engine/gallery/city.html?traffic=off)
+
+- `cityMaterials(urban)` 给楼体、湿路和窗格加入雨痕、裂纹、轮迹与室内视差。通过 `app.urban.set({aging:0.85,grime:0.9,interiors:0.92,haze:0.78})` 调整外观。灌木、阔叶树和棕榈可组合成多层植被。
+- `cityTraffic(options)` 生成独立车流层。12 辆车按十字路口的时序通行，播放时复用静态场景深度和抗锯齿结果。可暂停、定位和调速。移动端降低车流更新频率，示例默认遵循系统减少动态效果设置。
+- 批量开发时直接编辑 `blocks.json` 的 items、urban、traffic。运行 `node tools/check-city.mjs ../new-city/blocks.json` 可预检资源与车道并输出 JSON。新路线示例和控制器用法见 [AI.md](AI.md)。模型为原创程序化资源。窗后房间为着色器模拟，车辆沿直线车道循环。
+
 ## v0.8 · 可复用城市资源
 
 [JSON 街区](https://devil-ps.github.io/atmos-engine/gallery/blocks.html) · [可直接修改的清单](examples/gallery/blocks.json) · [资源模块](examples/gallery/city-assets.js) · [琥珀色日落](https://devil-ps.github.io/atmos-engine/gallery/city.html?sky=evening&film=amber)
 
-新项目运行 `node tools/scaffold.mjs blocks ../new-city`。编辑 `blocks.json` 即可布置楼房、酒店、道路、路口、树木、棕榈、车辆、露台与远景天际线。需要程序化生成时调用 `buildCity(items, {seed:42})`，默认材质由 `cityMaterials()` 提供。参数、尺寸与默认值见 [atmos.json](atmos.json) 的 cityAssets。
+新项目运行 `node tools/scaffold.mjs blocks ../new-city`。编辑 `blocks.json` 即可布置楼房、酒店、道路、路口、灌木、树木、棕榈、车辆、露台与远景天际线。需要程序化生成时调用 `buildCity(items, {seed:42})`，默认材质由 `cityMaterials()` 提供。参数、尺寸与默认值见 [atmos.json](atmos.json) 的 cityAssets。
 
 ## Palma · 棕榈街区
 
@@ -27,7 +35,7 @@ python3 -m http.server 3000 --directory ../palma-site
 
 ![Palma 浏览器鸟瞰截图](docs/city.jpg)
 
-程序化生成的虚构街区，核心为一个十字路口周围的酒店、公寓、沿街店铺和广场。拖动环绕，滚轮或双指缩放，双击复位。可切换三个日照时段、三种调色、四个机位和三档画质。分时 GI、局部环境反射和地面接触阴影使用该街区专用的离线数据。[手机竖屏](docs/city-mobile.jpg) · [场景模块](examples/gallery/district.js)
+程序化生成的虚构街区，核心为一个十字路口周围的酒店、公寓、沿街店铺和广场。拖动环绕，滚轮或双指缩放，双击复位。可切换三个日照时段、三种调色、四个机位和三档画质。分时 GI、局部环境反射和地面接触阴影使用该街区专用的离线数据。[手机竖屏](docs/city-mobile.jpg) · [酒店立面](docs/city-hotel.jpg) · [场景模块](examples/gallery/district.js)
 
 ## v0.7 材质库与编辑器
 
@@ -69,7 +77,7 @@ python3 -m http.server 3000 --directory ../palma-site
 ## v0.5 更新
 
 - 用美术编辑器切换日光、金色时刻、阴天和蓝调时刻，微调环境光、间接光、光束、雾、曝光和色彩。选择木材、瓷砖、黄铜等表面调整染色和粗糙度。导出 JSON 可在另一个页面恢复。[手机界面](docs/editor-mobile.jpg)
-- 独立包附四套完整参数、三张通道打包贴图、C++ 探针烘焙器和接入示例。GI 根据实际网格计算漫反射和入射方向。运行时可混合多个已烘焙的太阳方向。修改遮挡或烘焙方向后需重新计算。[技术说明](docs/rendering.md)
+- 独立包附四套完整参数、四张通道打包贴图、C++ 探针烘焙器和接入示例。GI 根据实际网格计算漫反射和入射方向。运行时可混合多个已烘焙的太阳方向。修改遮挡或烘焙方向后需重新计算。[技术说明](docs/rendering.md)
 - 第五机位支持拖动环绕、滚轮或双指缩放、双击复位。主相机和倒影分别按屏幕误差选择网格细节。画面设置里的「自动细节 LOD」可切换全精度对照。远处砖缝和高光按像素覆盖过滤，保留相同的光照和纹理来源。[实测边界](docs/performance.md)
 - 静态网页使用 `mountSpace`，采样收敛后停止请求动画帧，画布离屏时暂停。持续动画和行走项目使用 `createRenderer`。[桌面和手机后续路线](docs/aerial.md)
 

@@ -1,5 +1,5 @@
 import { sampleSky, daylightField, pbrAlbedos } from "./atmos.js";
-import { buildCity, cityMaterials } from "./city-assets.js";
+import { buildCity, cityMaterials, cityTraffic } from "./city-assets.js";
 const pi = Math.PI,
   cos = Math.cos,
   sin = Math.sin;
@@ -122,14 +122,43 @@ export function districtPlan({ seed = 208, trees = true, cars = true } = {}) {
           col,
           i,
         );
-      drive(-1.97, -11.25 - i * 1.4, 0, colors[i]);
-      drive(1.87, -19.46 + i * 2, pi, colors[i + 2]);
+      // Reserve both inner lanes for the runtime traffic stream.
       for (let j = 0; j < 4; j++)
         drive(-4.435, -14.21 - j * 6.54, 0, pick(colors));
     }
-    car(1.61, 1.45, -0.09, "#fbbc29", 9);
   }
 
+  if (trees) {
+    for (let i = 0; i < 4; i++) {
+      const a = (i * pi) / 2;
+      for (const k of [11.2, 16.55, 27.7, 36, 38.2]) {
+        items.push({
+          kind: "shrub",
+          x: -7.14 * cos(a) - k * sin(a),
+          z: 7.14 * sin(a) - k * cos(a),
+          radius: 0.75 + 0.2 * rand(),
+        });
+      }
+    }
+    for (const [x, z] of [
+      [-7, -41],
+      [-7, -47],
+      [7, -43],
+      [7, -49],
+      [-42, -7],
+      [-46, 7],
+      [42, -7],
+      [47, 7],
+    ]) {
+      items.push({
+        kind: "tree",
+        x,
+        z,
+        height: 6.4 + rand() * 2,
+        radius: 2.14 + rand() * 0.55,
+      });
+    }
+  }
   return items;
 }
 export function districtGeometry(options) {
@@ -138,9 +167,9 @@ export function districtGeometry(options) {
 export const cityViews = [
   {
     name: "街区",
-    eye: [22, 33, 29],
-    target: [-4.1, 5.23, -4.3],
-    orbit: { distance: [27, 65], elevation: [36, 84] },
+    eye: [24, 35, 32],
+    target: [-4, 7, -5],
+    orbit: { distance: [27, 65], elevation: [30, 84] },
   },
   {
     name: "俯视",
@@ -176,7 +205,7 @@ const suns = Object.values(cityLight).map(
 );
 export function createDistrict(options = {}) {
   const environment = { ...defaults, ...cityLight.afternoon };
-  const { materials, pbr } = cityMaterials();
+  const { materials, pbr, urban } = cityMaterials(options.urban);
   const base = new URL("gi/district", import.meta.url).href;
   const baked =
     options.gi === true &&
@@ -194,7 +223,12 @@ export function createDistrict(options = {}) {
   }
   return {
     geometry: districtGeometry(options),
+    traffic:
+      options.traffic && options.cars !== false
+        ? cityTraffic(options.traffic === true ? {} : options.traffic)
+        : undefined,
     materials,
+    urban,
     pbr,
     lens: { fov: 41, portraitFov: 57, far: 216 },
     environment,

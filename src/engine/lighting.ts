@@ -161,9 +161,26 @@ vec3 transmission(vec3 p){
  vec2 uv=windowUV(w);
  return transmittedGlass(uv);
 }
+#ifdef URBAN
+uniform vec4 urbanWeights;
+#endif
 vec3 haze(vec3 color,vec3 p){
+ #ifdef URBAN
+ vec3 ray=p-cameraPosition;
+ float d=max(.001,length(ray));
+ float low=exp2(-.025*max(0.,(cameraPosition.y+p.y)*.5));
+ float path=max(0.,d-24.)*smoothstep(26.,88.,d);
+ float forward=max(0.,dot(ray/d,skyDirection));
+ forward*=forward;
+ float depth=fogDensity*path*(1.+low*(2.+weatherSky.x*.93));
+ vec3 airColor=skyRGB*vec3(.31,.365,.428)+sunRGB*(.047+.62*forward*forward*forward);
+ vec3 distant=mix(color,airColor,1.-exp(-depth));
+ float baseFog=1.-exp(-fogDensity*d);
+ return mix(mix(color,vec3(.25,.32,.36)*skyRGB,baseFog),distant,urbanWeights.w);
+ #else
  float fog=1.-exp(-fogDensity*distance(p,cameraPosition));
  return mix(color,vec3(.25,.32,.36)*skyRGB,fog);
+ #endif
 }
 float ggx(vec3 n,vec3 v,vec3 l,float rough){
  vec3 h=normalize(v+l);

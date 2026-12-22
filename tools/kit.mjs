@@ -65,12 +65,14 @@ if (process.argv.includes("--deploy")) {
 // Offline production tools are only included in the downloadable kit.
 for (const file of [
   "scaffold.mjs",
+  "check-city.mjs",
   "bake.cpp",
   "probes.mjs",
   "example-bake.mjs",
   "example-district.mjs",
   "example-daylight.mjs",
   "surface-maps.mjs",
+  "urban-map.mjs",
 ]) {
   await cp("tools/" + file, outDir + "/tools/" + file);
 }

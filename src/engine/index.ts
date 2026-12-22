@@ -1,3 +1,15 @@
+export {
+  createTrafficController,
+  type TrafficConfig,
+  type TrafficPlan,
+  type TrafficLane,
+} from "./traffic";
+export {
+  urbanDefaults,
+  createUrbanController,
+  type UrbanConfig,
+  type UrbanSettings,
+} from "./urban";
 export { mountMaterialEditor, surfaceLabels } from "./material-editor";
 export {
   pbrIds,
@@ -85,16 +97,33 @@ export async function mountSpace(
   }
   const nav = navigation(engine.camera, canvas, views, () => false, wake);
   const unsubscribe = engine.art.subscribe(refresh);
+  const traffic = engine.traffic;
+  let lastTraffic = performance.now(),
+    pendingTraffic = false;
+  function resetClock() {
+    lastTraffic = performance.now();
+    pendingTraffic = true;
+    wake();
+  }
+  const stopTraffic = traffic?.subscribe(resetClock);
+  const stopUrban = engine.urban?.subscribe(refresh);
   const stopPBR = engine.pbr?.subscribe(refresh);
   const unwatch = engine.environment.subscribe(wake);
   const observer = new ResizeObserver(refresh);
   observer.observe(canvas);
   const intersection = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
-    if (visible) refresh();
+    if (visible) {
+      resetClock();
+      refresh();
+    }
   });
   intersection.observe(canvas);
-  document.addEventListener("visibilitychange", refresh);
+  function resume() {
+    resetClock();
+    refresh();
+  }
+  document.addEventListener("visibilitychange", resume);
   canvas.addEventListener("webglcontextrestored", refresh);
   function frame(now: number) {
     raf = 0;
@@ -102,16 +131,27 @@ export async function mountSpace(
     const dt = Math.max(0.001, (now - last) / 1000);
     const changed = nav.step(dt);
     last = now;
-    if (dirty || changed || engine.needsRedraw) {
+    // Throttle only traffic compositing. Camera input and temporal refinement
+    // remain at the native requestAnimationFrame rate.
+    const step = (now - lastTraffic) * 0.001;
+    if (traffic?.playing && step >= 1 / engine.trafficHz - 0.0005) {
+      traffic.advance(Math.min(step, 0.25));
+      lastTraffic = now;
+      pendingTraffic = true;
+    }
+    if (dirty || changed || engine.needsRedraw || pendingTraffic) {
+      pendingTraffic = false;
       engine.render(0, dirty || changed, !dirty && changed, dt);
       dirty = false;
     }
-    if (changed || engine.needsRedraw) wake();
+    if (changed || engine.needsRedraw || traffic?.playing) wake();
   }
   wake();
   return {
     environment: engine.environment,
     pbr: engine.pbr,
+    urban: engine.urban,
+    traffic,
     art: engine.art,
     show(index: number) {
       refresh();
@@ -140,6 +180,8 @@ export async function mountSpace(
       refresh();
     },
     dispose() {
+      stopTraffic?.();
+      stopUrban?.();
       stopPBR?.();
       unsubscribe();
       unwatch();
@@ -148,7 +190,7 @@ export async function mountSpace(
       intersection.disconnect();
       canvas.removeEventListener("webglcontextrestored", refresh);
       cancelAnimationFrame(raf);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", resume);
       nav.dispose();
       engine.dispose();
     },

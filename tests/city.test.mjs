@@ -37,6 +37,22 @@ test(
       hasTouch: true,
       reducedMotion: "reduce",
     });
+    // Count the city and instanced passes separately to catch redraws of
+    // the static district on every vehicle tick.
+    await page.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype;
+      window.drawCounts = { static: 0, actors: 0 };
+      for (const [name, key] of [
+        ["drawElements", "static"],
+        ["drawElementsInstanced", "actors"],
+      ]) {
+        const call = gl[name];
+        gl[name] = function (...args) {
+          if (key === "actors" || args[1] > 20000) window.drawCounts[key]++;
+          return call.apply(this, args);
+        };
+      }
+    });
     const errors = [];
     const base = "http://127.0.0.1:4286/";
     page.on("pageerror", (e) => errors.push(e.message));
@@ -88,9 +104,30 @@ test(
     await page.waitForSelector("body[data-ready]");
     assert.equal(await page.locator("nav button").count(), 4);
     const initial = await capture("city-touch");
+    assert.equal(await page.getAttribute("body", "data-traffic"), "off");
+    await settle();
+    const counts = () => page.evaluate(() => ({ ...window.drawCounts }));
+    const before = await counts();
+    await page.tap("#traffic");
+    await page.waitForFunction(
+      (n) => window.drawCounts.actors >= n + 12,
+      before.actors,
+    );
+    const moving = await capture("city-flow");
+    const after = await counts();
+    assert.equal(after.static, before.static);
+    assert.ok(!moving.equals(initial));
+    await page.tap("#traffic");
+    await settle();
+    const stopped = await counts();
+    await settle();
+    assert.deepEqual(await counts(), stopped);
+    assert.equal(await page.getAttribute("body", "data-traffic"), "off");
+    const paused = await capture("city-paused");
+    assert.ok(!moving.equals(paused));
     assert.equal(await page.inputValue("#film"), "coast");
     await page.selectOption("#film", "amber");
-    assert.ok(!initial.equals(await capture("city-amber")));
+    assert.ok(!paused.equals(await capture("city-amber")));
     await page.selectOption("#film", "coast");
     await page.tap("#plus");
     const zoomed = await capture("city-zoom");

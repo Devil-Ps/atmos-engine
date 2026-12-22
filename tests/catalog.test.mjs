@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   readFileSync,
+  writeFileSync,
   existsSync,
   mkdtempSync,
   rmSync,
@@ -260,4 +261,109 @@ test("exported baker can regenerate a small daylight field and both local maps",
   for (const name of ["radiance", "contact"])
     assert.ok(statSync(output + "-" + name + ".png").size > 500);
   scene.geometry.dispose();
+});
+
+test("urban atlas, controllers and pane tags agree with the portable manifest", () => {
+  const lib = manifest.cityAssets;
+  assert.deepEqual(lib.urban.defaults, engine.urbanDefaults);
+  const ctrl = engine.createUrbanController();
+  let updates = 0;
+  const stop = ctrl.subscribe(() => updates++);
+  ctrl.set({ haze: 0.26, grime: 0 });
+  const before = ctrl.read();
+  for (const patch of [
+    { haze: 2, grime: 1 },
+    { interiors: NaN },
+    { weather: 0 },
+    { aging: -1 },
+  ])
+    assert.throws(() => ctrl.set(patch));
+  assert.deepEqual(ctrl.read(), before);
+  assert.equal(updates, 1);
+  stop();
+  ctrl.reset();
+  assert.deepEqual(ctrl.read(), lib.urban.defaults);
+  const map = readFileSync(kit + lib.urban.asset);
+  assert.equal(map.readUInt32BE(16), 384);
+  assert.ok(map.length < 225000);
+  const g = assets.buildCity([{ kind: "building", rotation: 37 }]);
+  const { uv, surface } = g.attributes;
+  let panes = 0;
+  for (let i = 0; i < uv.count; i++)
+    if (uv.getX(i) >= 2) {
+      panes++;
+      assert.equal(surface.getW(i), engine.pbrIds.metal);
+    }
+  assert.ok(panes > 32);
+  g.dispose();
+});
+test("traffic path phase, pause, variable speed, custom lanes and separation", () => {
+  const traffic = assets.cityTraffic();
+  const fleet = engine.createTrafficController(traffic);
+  assert.equal(fleet.count, 12);
+  assert.equal(fleet.pose(0).z, 0);
+  fleet.advance(1);
+  assert.equal(fleet.pose(0).z, 8.5);
+  fleet.pause();
+  fleet.advance(3);
+  assert.equal(fleet.seconds, 1);
+  fleet.setSpeed(2);
+  fleet.play();
+  fleet.advance(0.5);
+  assert.equal(fleet.seconds, 2);
+  fleet.seek(-1);
+  assert.equal(fleet.seconds, 15);
+  assert.throws(() => fleet.setSpeed(0));
+  assert.throws(() => fleet.seek(NaN));
+  for (let frame = 0; frame < 480; frame++) {
+    fleet.seek(frame / 30);
+    const boxes = Array.from({ length: fleet.count }, (_, i) => {
+      const { x, z, angle } = fleet.pose(i);
+      const horizontal = Math.abs(Math.sin(angle)) > 0.5;
+      return { x, z, w: horizontal ? 2.2 : 1.08, d: horizontal ? 1.08 : 2.2 };
+    });
+    for (const [i, a] of boxes.entries())
+      for (const b of boxes.slice(i + 1))
+        assert.ok(
+          Math.abs(a.x - b.x) > a.w + b.w || Math.abs(a.z - b.z) > a.d + b.d,
+        );
+  }
+  traffic.geometry.dispose();
+  const custom = assets.cityTraffic(manifest.cityAssets.traffic.example);
+  assert.equal(custom.signals, false);
+  assert.equal(engine.createTrafficController(custom).count, 2);
+  custom.geometry.dispose();
+  assert.throws(() => engine.createTrafficController({ lanes: [], period: 1 }));
+  const scene = createDistrict({ traffic: true, cars: false });
+  assert.equal(scene.traffic, undefined);
+  scene.geometry.dispose();
+});
+
+test("offline city check reports costs, lane conflicts and the invalid item index", (t) => {
+  const tmp = mkdtempSync(resolve("web3d-kit-test-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const run = (...args) =>
+    spawnSync(process.execPath, [kit + "tools/check-city.mjs", ...args], {
+      encoding: "utf8",
+    });
+  const demo = JSON.parse(run().stdout);
+  assert.ok(
+    demo.ok &&
+      demo.vehicles === 12 &&
+      demo.vehicleTriangles > 0 &&
+      demo.triangles > 0,
+  );
+  assert.deepEqual(demo.warnings, []);
+  const file = resolve(tmp, "blocks.json");
+  const sample = {
+    items: [{ kind: "road" }, { kind: "vehicle", x: -1.8 }],
+    traffic: manifest.cityAssets.traffic.example,
+  };
+  writeFileSync(file, JSON.stringify(sample));
+  assert.equal(JSON.parse(run(file).stdout).warnings.length, 1);
+  sample.items[1].kind = "unrecognized";
+  writeFileSync(file, JSON.stringify(sample));
+  const error = run(file);
+  assert.equal(error.status, 1);
+  assert.match(JSON.parse(error.stdout).error, /items\[1\]/);
 });

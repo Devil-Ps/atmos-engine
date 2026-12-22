@@ -12,10 +12,17 @@
 ## Templates
 
 - [Minimal standalone page](https://devil-ps.github.io/atmos-engine/gallery/start.html) Product or landing-page starting point.
-- [JSON city builder](https://devil-ps.github.io/atmos-engine/gallery/blocks.html) Scaffold blocks and edit [blocks.json](https://devil-ps.github.io/atmos-engine/gallery/blocks.json). See cityAssets in the manifest for buildings, roads, trees and vehicles.
+- [JSON city builder](https://devil-ps.github.io/atmos-engine/gallery/blocks.html) Scaffold blocks and edit [blocks.json](https://devil-ps.github.io/atmos-engine/gallery/blocks.json). See cityAssets in the manifest for buildings, roads, layered vegetation, vehicles, urban settings and timed traffic lanes.
 - [Aerial city](https://devil-ps.github.io/atmos-engine/gallery/city.html) Four orbit views, directional GI, local reflections, contact shadows and three film looks.
 - [PBR editor](https://devil-ps.github.io/atmos-engine/gallery/materials.html) Edit and export seven surfaces.
 - [Daylight lab](https://devil-ps.github.io/atmos-engine/gallery/sky.html) Sky, exposure, daylight probes and water.
+
+## City controllers
+
+- Check a plan offline with `node tools/check-city.mjs path/to/blocks.json`. Read the JSON result and review warnings before rendering.
+
+- [Live traffic](https://devil-ps.github.io/atmos-engine/gallery/city.html?traffic=on) Use cityTraffic(options), app.traffic.play(), pause(), seek(seconds), setSpeed(multiplier).
+- [City module](https://devil-ps.github.io/atmos-engine/gallery/city-assets.js) Spread cityMaterials(urban) into a scene. Set aging, grime, interiors and haze with app.urban.set(patch). Each weight is 0 to 1.
 
 ## Optional
 

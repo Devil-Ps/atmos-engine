@@ -1,10 +1,10 @@
-# Atmos Web3D Kit v0.8.0
+# Atmos Web3D Kit v0.9.0
 
 ## AI 与城市模板
 
 先读 [AI 接入指南](https://devil-ps.github.io/atmos-engine/AI.md) 和 [资源清单](https://devil-ps.github.io/atmos-engine/atmos.json)，独立包根目录也有相同的 AI.md 和 atmos.json。执行 `node tools/scaffold.mjs city ../palma-site`，将生成目录交给静态服务器。模板名换成 `starter` 可生成最小产品页。现有目录不会被覆盖。
 
-[棕榈街区](https://devil-ps.github.io/atmos-engine/gallery/city.html) 的 `district.js` 同时供浏览器和离线脚本调用。默认 `createDistrict()` 不加载 GI，示例页显式使用 `createDistrict({gi:true})` 加载对应的 26 × 12 × 26 探针场。改动几何或材质后请查看 AI.md 的重烘说明。间接光混合天空、灯具与三个太阳方向的贡献，街区反射与地面接触遮蔽采用离线图。建筑窗格、车辆和棕榈树以鸟瞰展示为目标，未制作室内和交通仿真。
+[棕榈街区](https://devil-ps.github.io/atmos-engine/gallery/city.html) 的 `district.js` 同时供浏览器和离线脚本调用。默认 `createDistrict()` 不加载 GI，示例页显式使用 `createDistrict({gi:true})` 加载对应的 26 × 12 × 26 探针场。改动几何或材质后请查看 AI.md 的重烘说明。间接光混合天空、灯具与三个太阳方向的贡献，街区反射与地面接触遮蔽采用离线图。建筑窗格、车辆和棕榈树以鸟瞰展示为目标，窗户支持室内视差，行驶车辆按车道时间表循环。
 
 `Space.lens` 可选配置 `{fov:41, portraitFov:57, far:216}`，单位为度与米。宽高比低于 0.75 时使用竖屏角度。远近裁面比例保持 1800。近景可传 `orbit.azimuth: [2, 88]`，相机相对于焦点的水平角从 +Z 向 +X 增加，范围 −180 到 180 度。省略时可连续绕行。批量生成街区时可使用 `Batch.addPacked(geometry, levels)`，传入索引网格及 Float32 的 position、normal、uv、surface 属性，最后一项为线性 RGB 乘色及材质编号。按街区切块有利于视锥剔除。表面编号在同一三角形内保持一致。
 
@@ -14,9 +14,17 @@
 
 从仓库构建时执行 `npm ci` 和 `npm run build:kit`，输出目录为 `web3d-kit`。执行 `npm run build` 还会把示例同步到 `dist/gallery/`。每次构建都会重新生成产物。请在仓库的 `examples/gallery/` 或你自己的项目中修改示例。
 
+## v0.9 城市控制器
+
+`cityMaterials({aging:0.8,grime:0.9,interiors:1,haze:0.7})` 返回可展开至场景的 materials、pbr、urban。配置只影响当前画布。用 `app.urban.set({aging:0.65})` 修改单项，`read()` 获取快照，`reset()` 恢复默认。四项都是 0–1，越界或未知字段会让整个修改失败。交付时保留 materials/urban.png 与 materials/surface.webp。需要重新生成雨痕、污渍和裂纹通道时在工具包根目录运行 `node tools/urban-map.mjs`。
+
+`cityTraffic({playing:false,model:"estate",speed:0.85})` 返回一个 traffic 配置，赋给 scene.traffic 后挂载。默认十字路口位于原点。交通层需要 PBR，读取静态场景深度，独立绘制行驶车辆、近似投影和信号灯。通过 `app.traffic.play()` 和 `pause()` 控制，`seek(4)` 跳到第 4 秒。自定义直线路线与 blocks.json 的完整示例见 AI.md。每条路线在端点循环，给端点留出镜头外空间。移动的车辆不写入烘焙贴图，无法在这些贴图中投射动态反射。
+
+默认城市示例跟随减少动态效果偏好，`?traffic=off` 从暂停状态启动。用 `createDistrict({gi:true,traffic:true})` 加载带车流的 Palma。省略 traffic 时没有动态层。仿真交通和控制器只对创建它们的画布有效，卸载时调用 app.dispose()。
+
 ## v0.8 城市与调色
 
-运行 `node tools/scaffold.mjs blocks ../new-city`。用 `blocks.json` 的 items 布置场景，`city-assets.js` 提供 `buildCity`、`createCityAssets` 与 `cityMaterials`。坐标单位为米，绕 Y 轴旋转用度。查看 atmos.json 的 cityAssets 以获取九类资源的范围与默认值。新布局默认独立于 Palma 烘焙。
+运行 `node tools/scaffold.mjs blocks ../new-city`。用 `blocks.json` 的 items 布置场景，`city-assets.js` 提供 `buildCity`、`createCityAssets` 与 `cityMaterials`。坐标单位为米，绕 Y 轴旋转用度。查看 atmos.json 的 cityAssets 以获取十类资源的范围与默认值。新布局默认独立于 Palma 烘焙。
 
 `app.setLook({film:"coast",filmIntensity:0.8})` 控制阴影与亮部色调、高光压缩和暗角。film 可选 neutral、coast、amber，强度 0–1。直接给 `scene.look` 传入同样字段可指定首帧效果。
 

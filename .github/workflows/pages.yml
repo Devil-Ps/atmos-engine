@@ -28,6 +28,10 @@ jobs:
       - name: Validate the kit and publish a reusable download
         run: |
           node --test tests/reuse.test.mjs tests/environment.test.mjs tests/pbr.test.mjs tests/catalog.test.mjs tests/city-lod.test.mjs
+          node web3d-kit/tools/check-city.mjs
+          if command -v google-chrome >/dev/null; then
+            CHROMIUM_PATH="$(command -v google-chrome)" node --test tests/city.test.mjs
+          fi
           zip -qr dist/atmos-web3d-kit.zip web3d-kit
           unzip -tq dist/atmos-web3d-kit.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
