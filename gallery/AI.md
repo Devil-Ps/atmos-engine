@@ -1,6 +1,6 @@
 # Atmos AI 快速接入 / AI quick start
 
-> WebGL 2 · ES modules · Three.js 已内置 · 米制 · Y 向上。先读本页和 [atmos.json](atmos.json)，按任务选择一个模板。只在修改引擎时阅读 TypeScript 与 GLSL。
+> WebGL 2 · ES modules · Three.js 已内置 · 米制 · Y 向上。先读本页和 [atmos.json](atmos.json)，按任务选择一个模板。修改引擎时再阅读 TypeScript 与 GLSL。
 
 **For AI coding agents** — Download the [kit](https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip), unzip and run the command below from the folder containing `atmos.js`. In a source checkout run `npm ci && npm run build:kit` first. Use a new directory. Serve the output over HTTP. Edit the file reported by the command. No runtime npm dependency, account or API key is required. Keep the bundled Three.js license.
 
@@ -32,7 +32,7 @@ For a new site run `node tools/scaffold.mjs blocks ../new-city`. Edit `blocks.js
 | --- | --- |
 | `building`、`hotel` | 楼房宽深各 12–60 米，层数 1–24，外立面样式 0–3，`color` 为 #rrggbb。远楼设 `detail:false`。酒店是 15 × 15 米的转角建筑。 |
 | `road`、`intersection` | 直路沿 Z 轴，长 5–300 米，宽 6–32 米，两侧另有各 1.98 米人行道。路口自带场地、四条进路和信号灯，单个街区放一次即可。 |
-| `tree`、`palm` | 用 `height` 与 `radius` 控制树高和冠幅半径。 |
+| `tree`、`palm` | 用 `height` 与 `radius` 控制树高和冠幅半径。另可选 `shrub`，半径 0.4–2 米。 |
 | `vehicle` | `model` 取 sedan、estate 或 taxi。车头默认朝 +Z，可改车漆 `color`。 |
 | `terrace`、`skyline` | 露天咖啡座、街区外围远楼。 |
 
@@ -47,10 +47,69 @@ const items = [
   {kind:"vehicle", x:2, z:-11, rotation:180, model:"taxi"}
 ];
 const geometry = buildCity(items, {seed:42});
-const surfaces = cityMaterials(); // { materials, pbr }
+const surfaces = cityMaterials(); // { materials, pbr, urban }
 ```
 
-也可从同一模块导入 `createCityAssets`，用 `createCityAssets({seed:42}).add(item).add(next).finish()` 生成一份可剔除、分级的索引网格。每个构建器只调用一次 finish。将 geometry 和展开的 surfaces 传给场景，沿用模板的 lighting、environment 和机位。需要整个 Palma 清单时，从 city 模板的 `district.js` 导入 `districtPlan()`，将返回值写入 blocks 的 items。
+也可从同一模块导入 `createCityAssets`，用 `createCityAssets({seed:42}).add(item).add(next).finish()` 生成一份可剔除、分级的索引网格。每个构建器只调用一次 finish。将 geometry 和展开的 surfaces 传给场景，沿用模板的 lighting、environment 和机位。需要整个 Palma 清单时，从 city 模板的 `district.js` 导入 `districtPlan()`，将返回值写入 blocks 的 items。保持内侧车道畅通。
+
+## v0.9 写实街区与车流 / Urban effects and traffic
+
+The **blocks** template accepts `{seed,items,urban,traffic}` in blocks.json. Leave traffic out for static scenes. The preconfigured four lanes and lights assume one unrotated intersection at the origin. For custom roads provide lanes in world XZ metres. Keep parked vehicles outside the travel lanes. Only static geometry enters the baker.
+
+从完整工具包或已构建的仓库执行 `node tools/check-city.mjs ../new-city/blocks.json`。命令输出一行 JSON，列出静态三角形数、行驶车辆数、车辆三角形数及权重。参数错误返回非零退出码和错误信息。warnings 提示默认路口放置问题或停车中心距行车线不足 2.1 米。此检查不会启动浏览器，也不做完整碰撞检测。省略路径可检查随包模板。
+
+将下面的 JSON 作为 `blocks.json` 可生成一条带双向车流的直街。把路的端点放在镜头范围外，车辆到达终点后会循环回起点。这个例子不需要 Palma 的光照文件。
+
+```json
+{
+  "seed": 42,
+  "items": [
+    {"kind":"road","length":140},
+    {"kind":"building","x":-15,"z":-9,"floors":4,"style":1},
+    {"kind":"building","x":15,"z":-9,"floors":3,"style":2},
+    {"kind":"palm","x":-6.8,"z":-9},
+    {"kind":"shrub","x":-6.8,"z":-12}
+  ],
+  "urban": {"aging":0.85,"grime":0.9,"interiors":0.92,"haze":0.78},
+  "traffic": {
+    "period":16, "speed":1, "playing":true, "model":"sedan",
+    "lanes":[
+      {"from":[-1.8,-68],"to":[-1.8,68],"passes":[{"at":0,"color":"#c43822"},{"at":2,"color":"#e4d8bf"}]},
+      {"from":[1.8,68],"to":[1.8,-68],"passes":[{"at":1,"color":"#146583"}]}
+    ]
+  }
+}
+```
+
+- **外观**　`cityMaterials(urban)` 返回 materials、pbr、urban。四个权重均为 0–1，分别控制墙面老化、路面污渍、窗后室内视差和空气透视。0 保留基础材质与雾。生成器会为窗格和道路写入特殊 UV，切勿重新展开这些 UV。植被可组合 shrub、tree 与 palm。
+- **交通**　`cityTraffic({speed:0.9})` 返回场景所需的 traffic 配置。省略 lanes 时采用模板十字路口及信号灯。自定义 lanes 使用直线循环，地面 y=0，period 是一圈秒数，at 是这辆车经过车道中点的秒数。速度倍率范围 0.1–3，车辆总数 1–128。自定义路线要自行安排相位和间距。车流共用一种车型，可选 sedan、estate、taxi。
+- **播放**　Palma 页面 `?traffic=off` 保留暂停的车辆，`?traffic=on` 显式播放。默认尊重系统减少动态效果的设置。API 中省略 traffic 即不创建行驶车辆。`createDistrict({cars:false})` 同时隐藏停放和行驶车辆，停用对应烘焙。仅修改车流时间或颜色无需重烘。
+
+在已有页面中，从 blocks 模板复用以下工厂。这里沿用模板的 lighting、environment、lens、views 和已有的 canvas。
+
+```js
+import { mountSpace } from "./atmos.js";
+import { buildCity, cityMaterials, cityTraffic } from "./city-assets.js";
+
+export async function mountBlocks(canvas, plan, lighting, environment, lens, views) {
+  const scene = {
+    ...cityMaterials(plan.urban),
+    geometry: buildCity(plan.items, {seed:plan.seed}),
+    lighting, environment, lens,
+    traffic: plan.traffic ? cityTraffic({
+      ...plan.traffic,
+      playing: !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+               plan.traffic.playing !== false
+    }) : undefined
+  };
+  const app = await mountSpace(canvas, scene, views, "auto");
+  app.urban.set({haze:0.52, interiors:0.85});
+  app.traffic?.setSpeed(0.85);
+  return app;
+}
+```
+
+用 `app.urban.read()` 读取当前权重，`app.urban.reset()` 恢复引擎默认值。用 `app.traffic.pause()`、`seek(3.2)`、`play()` 控制车流。批量做静帧时先暂停再定位时间。卸载页面时调用 `app.dispose()`。独立时间轴可用 `createTrafficController(cityTrafficConfig)` 的 advance(dt) 与 pose(i)，返回 x、z 及绕 Y 轴的弧度角。挂载后的时间由引擎驱动。
 
 ## 嵌入已有页面 / Embed a city
 
@@ -61,7 +120,7 @@ import { mountSpace } from "./atmos.js";
 import { createDistrict, cityViews, cityLight } from "./district.js";
 
 export async function mountCity(canvas) {
-  const scene = createDistrict({ gi: true });
+  const scene = createDistrict({ gi:true, traffic:{playing:!matchMedia("(prefers-reduced-motion: reduce)").matches} });
   const app = await mountSpace(canvas, scene, cityViews, "auto");
   return {
     overhead: () => app.show(1),
@@ -78,7 +137,7 @@ export async function mountCity(canvas) {
 ## 修改范围 / Edit map
 
 - **镜头**　`cityViews` 含眼睛位置 eye、目标 target、轨道距离和仰角范围。页面 `?view=1` 至 `4`，API `app.show(0)` 至 `app.show(3)`。镜头可拖动、双指或滚轮缩放、双击复位。角度单位为度。街区和俯视允许整周环绕，酒店与路口用 azimuth 限制水平角，避免进入建筑。零度朝 +Z，正角指向 +X。远裁面按米计，近裁面为 far / 1800。
-- **街区**　`createDistrict({ seed: 208, cars: true, trees: true, gi: false })` 可改随机种子、隐藏车辆和树木。在 `districtPlan()` 编辑布局，在 `city-assets.js` 修改构件。非默认种子、隐藏车辆或树木时自动跳过 Palma 烘焙。手改布局或反照率时须自行关闭 `gi`，重烘后再开启。示例为静态虚构街区，窗户为不透明反光面，车辆不模拟交通。
+- **街区**　`createDistrict({ seed: 208, cars: true, trees: true, gi: false })` 可改随机种子、隐藏车辆和树木。在 `districtPlan()` 编辑布局，在 `city-assets.js` 修改构件。非默认种子、隐藏车辆或树木时自动跳过 Palma 烘焙。手改布局或反照率时须自行关闭 `gi`，重烘后再开启。示例窗后使用虚拟房间，车流沿给定轨迹循环。
 - **日照**　`?sky=noon`、`afternoon`、`evening`。太阳、天空和阴影实时更新。间接光按太阳方向混合天空、灯具和三个时段的太阳贡献。局部倒影使用固定午后环境图，随天空亮度和颜色变化。
 - **调色**　`?film=coast`、`amber`、`neutral`。通过 `app.setLook({film:"coast",filmIntensity:0.8})` 动态调整，强度 0–1。原色档保留场景基础对比度和饱和度。
 - **性能**　`?quality=auto`、`eco`、`high`。默认自适应。静态页面复用 `mountSpace` 的按需渲染，不需要再开逐帧循环。
@@ -102,4 +161,4 @@ node tools/example-district.mjs
 
 ## 给其他 AI 的提示词 / Prompt
 
-> 先读 https://github.com/Devil-Ps/atmos-engine 的 AI.md 和 atmos.json。下载独立工具包，用 blocks 模板生成新目录并编辑 blocks.json，复用内置渲染器、灯光、材质和控制器。保留近景与鸟瞰、手机触摸操作。根据我的项目需求填写清单。需要 Palma 分时光照时改用 city 模板，改变布局后关闭旧 GI 或重烘。验证桌面和手机宽度，列出改动文件与实测限制。
+> 先读 https://github.com/Devil-Ps/atmos-engine 的 AI.md 和 atmos.json。下载独立工具包，用 blocks 模板生成新目录并编辑 blocks.json，复用内置渲染器、灯光、材质和控制器。保留近景与鸟瞰、手机触摸操作。根据我的项目需求填写 items、urban 和 traffic，自定义道路时设置相应的 lanes。需要 Palma 分时光照时改用 city 模板，改变布局后关闭旧 GI 或重烘。验证桌面和手机宽度，列出改动文件与实测限制。

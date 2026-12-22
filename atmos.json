@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "project": "Atmos Engine",
-  "engineVersion": "0.8.0",
+  "engineVersion": "0.9.0",
   "repository": "https://github.com/Devil-Ps/atmos-engine",
   "kitURL": "https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip",
   "kitRoot": "web3d-kit/",
@@ -43,7 +43,8 @@
         "gi/district-sun2.dir",
         "gi/district-sun2.rgb",
         "gi/district.dir",
-        "gi/district.rgb"
+        "gi/district.rgb",
+        "materials/urban.png"
       ],
       "edit": "district.js",
       "views": ["街区", "俯视", "酒店", "路口"],
@@ -51,7 +52,8 @@
         "view": [1, 2, 3, 4],
         "quality": ["auto", "eco", "high"],
         "sky": ["noon", "afternoon", "evening"],
-        "film": ["neutral", "coast", "amber"]
+        "film": ["neutral", "coast", "amber"],
+        "traffic": ["on", "off"]
       },
       "module": {
         "file": "district.js",
@@ -67,10 +69,12 @@
           "trees": true,
           "cars": true,
           "seed": 208,
-          "gi": false
+          "gi": false,
+          "traffic": false
         },
         "sampleOverrides": {
-          "gi": true
+          "gi": true,
+          "traffic": true
         },
         "rebake": "node tools/example-district.mjs"
       }
@@ -123,7 +127,8 @@
         "blocks.html",
         "blocks.json",
         "city-assets.js",
-        "materials/surface.webp"
+        "materials/surface.webp",
+        "materials/urban.png"
       ],
       "edit": "blocks.json"
     }
@@ -139,7 +144,10 @@
     "createMaterialLibrary",
     "createRenderer",
     "OrbitRig",
-    "filmLooks"
+    "filmLooks",
+    "urbanDefaults",
+    "createUrbanController",
+    "createTrafficController"
   ],
   "pbrIds": {
     "wetAsphalt": 13,
@@ -159,6 +167,7 @@
   "validation": {
     "repository": "npm run build && npm test",
     "focused": "npm run build:kit && node --test tests/catalog.test.mjs tests/city-lod.test.mjs tests/city.test.mjs",
+    "cityPlan": "node tools/check-city.mjs <path-to-blocks.json>",
     "kitServer": "python3 -m http.server 3000"
   },
   "scaffold": {
@@ -170,8 +179,14 @@
   },
   "cityAssets": {
     "file": "city-assets.js",
-    "exports": ["buildCity", "createCityAssets", "cityMaterials"],
-    "usage": "geometry = buildCity(items, {seed:208}); scene = {geometry, ...cityMaterials(), lighting, environment}",
+    "exports": [
+      "buildCity",
+      "createCityAssets",
+      "cityMaterials",
+      "cityTraffic",
+      "crossingLanes"
+    ],
+    "usage": "scene = {geometry:buildCity(items,{seed:208}), ...cityMaterials(urban), traffic:cityTraffic(traffic), lighting, environment}",
     "incremental": "createCityAssets({seed:208}).add(item).add(item).finish()",
     "input": "blocks.json",
     "transform": {
@@ -221,8 +236,65 @@
       },
       "skyline": {
         "note": "perimeter around origin"
+      },
+      "shrub": {
+        "radius": [0.4, 2, 0.84]
       }
     },
-    "lighting": "Use blocks without Palma bakes. Rebake district after edits to its layout, lighting or albedo."
+    "lighting": "Use blocks without Palma bakes. Rebake district after edits to its layout, lighting or albedo.",
+    "urban": {
+      "range": [0, 1],
+      "defaults": {
+        "aging": 0.85,
+        "grime": 0.9,
+        "interiors": 0.92,
+        "haze": 0.78
+      },
+      "asset": "materials/urban.png",
+      "controller": [
+        "app.urban.read()",
+        "app.urban.set(patch)",
+        "app.urban.reset()"
+      ]
+    },
+    "traffic": {
+      "factory": "cityTraffic(options)",
+      "omitToDisable": true,
+      "defaults": {
+        "playing": true,
+        "speed": 1,
+        "period": 16,
+        "model": "sedan"
+      },
+      "speedRange": [0.1, 3],
+      "maxVehicles": 128,
+      "coordinates": "[x,z] in metres on y=0, straight loop, at = time at lane midpoint in seconds",
+      "controller": [
+        "app.traffic.play()",
+        "app.traffic.pause()",
+        "app.traffic.seek(seconds)",
+        "app.traffic.setSpeed(multiplier)"
+      ],
+      "example": {
+        "period": 20,
+        "lanes": [
+          {
+            "to": [-1.8, 60],
+            "passes": [
+              {
+                "at": 0,
+                "color": "#e09823"
+              },
+              {
+                "at": 4,
+                "color": "#124779"
+              }
+            ],
+            "from": [-1.8, -60]
+          }
+        ]
+      },
+      "placement": "Default lanes and signals fit one intersection at the origin. Supply custom lanes elsewhere. Keep the travel lanes clear of static vehicles."
+    }
   }
 }

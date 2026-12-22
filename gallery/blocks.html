@@ -42,16 +42,24 @@
     <output>加载中…</output><button hidden>切换鸟瞰</button>
     <script type="module">
       import { environments, mountSpace } from "./atmos.js";
-      import { buildCity, cityMaterials } from "./city-assets.js";
+      import { buildCity, cityMaterials, cityTraffic } from "./city-assets.js";
       const canvas = document.querySelector("canvas"),
         toggle = document.querySelector("button"),
         status = document.querySelector("output");
       try {
         const response = await fetch("./blocks.json");
         if (!response.ok) throw new Error("Cannot load blocks.json");
-        const { seed, items } = await response.json();
+        const { seed, items, urban, traffic } = await response.json();
         const scene = {
-          ...cityMaterials(),
+          ...cityMaterials(urban),
+          traffic: traffic
+            ? cityTraffic({
+                ...traffic,
+                playing:
+                  !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+                  traffic.playing !== false,
+              })
+            : undefined,
           geometry: buildCity(items, { seed }),
           lighting: {
             sun: [-1, 0.65, 0.36],
