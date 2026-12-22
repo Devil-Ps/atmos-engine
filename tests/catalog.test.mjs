@@ -145,3 +145,119 @@ test("bounded close-up azimuth clamps at both ends and resets", () => {
     () => new engine.OrbitRig([1, 1, 1], [0, 0, 0], { azimuth: [50, 10] }),
   );
 });
+
+import * as assets from "../web3d-kit/city-assets.js";
+test("JSON city resources match the catalog and transform around local origins", () => {
+  const spec = manifest.cityAssets;
+  for (const key of spec.exports) assert.equal(typeof assets[key], "function");
+  const { items, seed } = json(kit + spec.input);
+  const a = assets.buildCity(items, { seed });
+  const b = assets.createCityAssets({ seed });
+  for (const item of items) b.add(item);
+  const merged = b.finish();
+  assert.deepEqual(
+    a.attributes.position.array,
+    merged.attributes.position.array,
+  );
+  assert.throws(() => b.add({ kind: "road" }));
+  assert.throws(() => b.finish());
+  a.dispose();
+  merged.dispose();
+  for (const kind of Object.keys(spec.kinds)) {
+    const g = assets.buildCity([{ kind }]);
+    assert.ok(g.index.count > 0);
+    g.computeBoundingSphere();
+    assert.ok(Number.isFinite(g.boundingSphere.radius));
+    g.dispose();
+  }
+  const road = assets.buildCity([
+    { kind: "road", width: 10, length: 40, x: 3, y: 7, z: -2, rotation: 90 },
+  ]);
+  road.computeBoundingBox();
+  assert.equal(road.boundingBox.min.x, -17);
+  assert.equal(road.boundingBox.max.x, 23);
+  assert.ok(Math.abs(road.boundingBox.max.z - 4.98) < 1e-4);
+  assert.equal(road.boundingBox.min.y, 7);
+  road.dispose();
+  for (const item of [
+    { kind: "car" },
+    { kind: "vehicle", model: "van" },
+    { kind: "building", floors: 2.4 },
+    { kind: "road", width: 45 },
+    { kind: "palm", rotation: NaN },
+    { kind: "tree", height: -4 },
+    { kind: "vehicle", color: "red" },
+  ])
+    assert.throws(() => assets.buildCity([item]));
+});
+test("city lighting layers, local maps and film presets ship with matching geometry", () => {
+  const city = createDistrict({ gi: true });
+  assert.deepEqual(
+    Object.keys(engine.filmLooks),
+    manifest.templates.city.query.film,
+  );
+  for (const file of manifest.templates.city.files.filter((x) =>
+    /\.(dir|rgb)$/.test(x),
+  ))
+    assert.equal(statSync(kit + file).size, 32448);
+  for (const [map, w, h] of [
+    [city.pbr.radiance, 384, 192],
+    [city.pbr.groundOcclusion, 512, 512],
+  ]) {
+    const data = readFileSync(new URL(map.url));
+    assert.equal(data.readUInt32BE(16), w);
+    assert.equal(data.readUInt32BE(20), h);
+  }
+  city.geometry.dispose();
+  for (const overrides of [
+    { gi: false },
+    { trees: false },
+    { cars: false },
+    { seed: 9 },
+  ]) {
+    const custom = createDistrict({ gi: true, ...overrides });
+    assert.equal(custom.lighting.irradiance, undefined);
+    assert.equal(custom.pbr.radiance, undefined);
+    assert.equal(custom.pbr.groundOcclusion, undefined);
+    custom.geometry.dispose();
+  }
+});
+
+test("exported baker can regenerate a small daylight field and both local maps", async (t) => {
+  if (spawnSync("g++", ["--version"]).status !== 0)
+    return t.skip("requires g++");
+  const dir = mkdtempSync(resolve("web3d-kit-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const binary = resolve(dir, "bake"),
+    output = resolve(dir, "mini");
+  execFileSync("g++", [
+    "-O2",
+    "-std=c++17",
+    kit + "tools/bake.cpp",
+    "-o",
+    binary,
+  ]);
+  const { bakeDaylight, bakeLocalLighting } =
+    await import("../web3d-kit/tools/probes.mjs");
+  const sun = [0, 1, 0];
+  const scene = {
+    geometry: assets.buildCity([{ kind: "road" }, { kind: "vehicle" }]),
+    output,
+    room: [10, 6, 10],
+    size: [2, 2, 2],
+    extent: [10, 6, 10],
+    sun,
+    power: [1, 1, 1],
+    sky: [0.3, 0.4, 0.5],
+    samples: 8,
+    daylight: { suns: [sun], lamps: { 6: [1, 1, 1] } },
+  };
+  bakeDaylight(scene, binary);
+  bakeLocalLighting(scene, { span: 10 }, binary);
+  for (const name of ["", "-sun0", "-lamps"])
+    for (const ext of [".dir", ".rgb"])
+      assert.equal(statSync(output + name + ext).size, 32);
+  for (const name of ["radiance", "contact"])
+    assert.ok(statSync(output + "-" + name + ".png").size > 500);
+  scene.geometry.dispose();
+});

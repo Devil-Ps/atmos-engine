@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Atmos · 棕榈大道 · JSON 街区</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 0;
+        background: #192021;
+        color: #fff;
+        font: 14px system-ui;
+      }
+      canvas {
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        display: block;
+        touch-action: none;
+      }
+      button,
+      output {
+        position: fixed;
+        bottom: 5%;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #131e1dd9;
+        color: inherit;
+        border: 1px solid #fff5;
+        padding: 12px 22px;
+        border-radius: 24px;
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas aria-label="拖动旋转，滚轮或双指缩放"></canvas>
+    <output>加载中…</output><button hidden>切换鸟瞰</button>
+    <script type="module">
+      import { environments, mountSpace } from "./atmos.js";
+      import { buildCity, cityMaterials } from "./city-assets.js";
+      const canvas = document.querySelector("canvas"),
+        toggle = document.querySelector("button"),
+        status = document.querySelector("output");
+      try {
+        const response = await fetch("./blocks.json");
+        if (!response.ok) throw new Error("Cannot load blocks.json");
+        const { seed, items } = await response.json();
+        const scene = {
+          ...cityMaterials(),
+          geometry: buildCity(items, { seed }),
+          lighting: {
+            sun: [-1, 0.65, 0.36],
+            room: [96, 27, 96],
+            sunPower: 2.5,
+            ambient: 0.77,
+            exposure: 0.83,
+            shadowRadius: 0.67,
+            fogDensity: 0.002,
+          },
+          environment: environments.afternoon,
+          lens: { fov: 42, portraitFov: 57, far: 210 },
+          look: { film: "coast" },
+        };
+        const orbit = { distance: [20, 53], elevation: [36, 87] };
+        const app = await mountSpace(canvas, scene, [
+          { name: "街区", eye: [17, 26, 24], target: [-4, 4, -5], orbit },
+          { name: "鸟瞰", eye: [1, 45, 5], target: [0, 0, 0], orbit },
+        ]);
+        let index = 0;
+        toggle.onclick = () => {
+          index = app.show(index + 1).index;
+          toggle.textContent = index ? "返回街区" : "切换鸟瞰";
+        };
+        status.hidden = true;
+        toggle.hidden = false;
+        document.body.dataset.ready = "true";
+        window.addEventListener("pagehide", (e) => {
+          if (!e.persisted) app.dispose();
+        });
+      } catch (e) {
+        status.textContent = "请检查 blocks.json、静态资源和 WebGL 2 支持";
+        console.error(e);
+      }
+    </script>
+  </body>
+</html>

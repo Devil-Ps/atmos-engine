@@ -4,6 +4,31 @@ const shared = `
 uniform vec4 pbrBase[7],pbrSurface[7],pbrLayer[7],pbrOptics[7];
 uniform sampler2D surfaceMap;
 uniform float studioStrength;
+#ifdef LOCAL_RADIANCE
+uniform sampler2D localProbe;
+uniform vec3 probeOrigin,probeRadius;
+uniform float localGain;
+// Parallax-correct a local equirectangular probe against a finite box.
+// Outside it blend to the sky approximation, avoiding clamped wall streaks.
+vec3 localReflection(vec3 r,float rough,vec3 fallback){
+ if(fine<.5||clipWater> -10.)return fallback;
+ vec3 offset=P-probeOrigin;
+ vec3 relative=abs(offset/probeRadius);
+ float edge=max(relative.x,max(relative.y,relative.z));
+ float weight=(1.-smoothstep(.75,1.36,edge))*(1.-smoothstep(.36,.76,rough))*localGain;
+ if(weight<.001)return fallback;
+ vec3 side=mix(vec3(-1.),vec3(1.),step(vec3(0.),r));
+ vec3 t=(probeRadius-side*clamp(offset,-probeRadius,probeRadius))/max(abs(r),vec3(.0001));
+ vec3 d=normalize(offset+r*max(.2,min(t.x,min(t.y,t.z))));
+ vec2 coord=vec2(atan(d.x,d.z)*.15915494,asin(clamp(d.y,-1.,1.))*.31830989)+.5;
+ vec3 encoded=textureLod(localProbe,coord,rough*rough*10.).rgb;
+ return mix(fallback,6.*encoded*encoded*skyRGB,weight);
+}
+#endif
+#ifdef GROUND_CONTACT
+uniform sampler2D contactMap;
+uniform vec2 contactSettings;
+#endif
 float pow5(float v){float vv=v*v;return vv*vv*v;}
 vec3 schlick(vec3 f0,float c){return mix(f0,vec3(1.),pow5(1.-sat(c)));}
 // GGX distribution with height-correlated Smith visibility.
@@ -116,6 +141,12 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
    vec3 mirrorLight=readLight(texture2D(pavementMirror,clamp(coord,.002,.998)*mirrorScale).rgb);
    env=mix(env,mirrorLight,sat(film+.78*wet*(1.-rough)));
  }
+ #ifdef LOCAL_RADIANCE
+ else if(road||k==15||k==17){
+  float probeR=k==15?mix(rough,coatR,coat):rough;
+  env=localReflection(reflected,probeR,env);
+ }
+ #endif
  vec3 giLight=skyRGB*skyTint*(.19+.33*max(n.y,0.));
  if(gi>.5){
    vec3 pos=(P+.13*geometric-vec3(0.,roomSize.y*.5,0.))/extent+.5;
@@ -125,11 +156,25 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
  }
  float ao=1.;
  if(occlusion>.5)ao=mix(.36,1.,smoothstep(.14,.88,texture(openSky,(P+.17*geometric)/roomSize+vec3(.5,0.,.5)).r));
- vec3 indirect=diffuse*giLight*ambient*ao+env*schlick(f0,nv)*(1.-rough*.71);
+ float contact=1.;
+ #ifdef GROUND_CONTACT
+ if(P.y<.52){
+   vec2 p=P.xz*contactSettings.x;
+   float fade=(1.-smoothstep(.44,.5,max(abs(p.x),abs(p.y))))*(1.-smoothstep(.21,.52,P.y));
+   contact=mix(1.,texture2D(contactMap,p+.5).r,fade*contactSettings.y);
+   // Keep direct light at open edges while anchoring dark tyre contacts.
+   direct*=mix(.58,1.,contact);
+ }
+ #endif
+ vec3 indirect=(diffuse*giLight*ambient*ao+env*schlick(f0,nv)*(1.-rough*.71))*contact;
  vec3 lit=indirect+direct*nl*directBRDF;
  if(coat>.001){
    float Fc=coat*(.04+.96*pow5(1.-nv));
-   vec3 sheen=detailed?specularEnvironment(reflected,coatR):env;
+   bool separateCoat=detailed;
+   #ifdef LOCAL_RADIANCE
+   separateCoat=separateCoat&&k!=15&&!road;
+   #endif
+   vec3 sheen=separateCoat?specularEnvironment(reflected,coatR):env;
    lit=lit*(1.-Fc)+Fc*sheen*(1.-coatR*.58);
    lit+=direct*nl*coat*(.04+.96*pow5(1.-vh))*specularDV(nh,nl,nv,coatR);
  }
@@ -151,6 +196,9 @@ void main(){
  float F=o.y+(1.-o.y)*pow5(1.-nv);
  float opacity=clamp(1.-o.x*(1.-F)+s.w*dust.b*.22+b.w*.12,.015,1.);
  vec3 env=specularEnvironment(reflect(-v,n),b.w);
+ #ifdef LOCAL_RADIANCE
+ env=localReflection(reflect(-v,n),b.w,env);
+ #endif
  float alpha=sat(F/opacity);
  vec3 color=mix(b.rgb*mat.rgb*(skyRGB*.55+.08),env,alpha);
  vec3 h=normalize(v+light);

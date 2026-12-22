@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <iostream>
 #include <vector>
+#include <string>
 
 struct V {
   float x,y,z;
@@ -108,8 +109,51 @@ struct Input {V a,b,c,albedo,emission; float window;};
 static_assert(sizeof(Input)==64);
 struct Sample {V rgb,moment;};
 void emit(float x){std::cout.put(static_cast<char>(std::clamp(int(x*255+.5f),0,255)));}
+// Probe direction uses +Z at longitude zero. Unfiltered radiance is in
+// linear scene units, stored as sqrt(L/6) for mip generation at load.
+void capture(int width,int height,V center,V sun,V power,V sky){
+  constexpr float pi=3.14159265359f;
+  for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+    V sum{};
+    for(float u:{.25f,.75f})for(float v:{.25f,.75f}){
+      float a=((x+u)/width-.5f)*2*pi,b=((y+v)/height-.5f)*pi;
+      V d{cosf(b)*sinf(a),sinf(b),cosf(b)*cosf(a)};
+      float t=1e6f;
+      int id=closest(center,d,t);
+      if(id<0){
+        float horizon=powf(1-std::max(d.y,0.f),3);
+        sum=sum+V{.32f,.57f,.94f}+V{1.68f,1.3f,.86f}*horizon;
+        continue;
+      }
+      const auto &f=faces[id];
+      V n=f.n.dot(d)<0?f.n:f.n*(-1);
+      float light=std::max(0.f,n.dot(sun)),distance=1e6f;
+      if(light>0&&closest(center+d*t+n*.006f,sun,distance)>=0)light=0;
+      sum=sum+f.emission+f.reflectance*(sky*(.78f+.37f*n.y)+power*light);
+    }
+    for(float value:{sum.x,sum.y,sum.z})emit(sqrtf(value/24));
+  }
+}
+// Top-down visibility for horizontal surfaces up to 20 cm above grade.
+// Cosine weighted near-field occlusion is baked once, independent of view.
+void pavement(int width,int height,V extent,int rays){
+  for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+    V p{((x+.5f)/width-.5f)*extent.x,.214f,((y+.5f)/height-.5f)*extent.z};
+    float ground=.31f;
+    if(closest(p,{0,-1,0},ground)<0){emit(1);continue;}
+    p.y+=.021f-ground;
+    float occ=0,base=random01()*6.2831853f;
+    for(int j=0;j<rays;j++){
+      V d=sphere(sqrtf((j+.5f)/rays),base+j*2.39996323f);
+      float t=2.7f;
+      if(closest(p,d,t)>=0)occ+=(1-t/2.7f)*(1-t/2.7f);
+    }
+    emit(std::max(.08f,1-1.42f*occ/rays));
+  }
+}
+
 int main(int argc,char **argv){
-  if(argc!=21)return 1;
+  if(argc!=21&&argc!=22)return 1;
   int nx=atoi(argv[1]),ny=atoi(argv[2]),nz=atoi(argv[3]),rays=atoi(argv[4]),bounces=atoi(argv[5]);
   auto vec=[&](int i){return V{std::stof(argv[i]),std::stof(argv[i+1]),std::stof(argv[i+2])};};
   V center=vec(6),extent=vec(9),sun=vec(12).unit(),power=vec(15),sky=vec(18);
@@ -121,6 +165,13 @@ int main(int argc,char **argv){
   }
   if(faces.empty()||std::cin.gcount()!=0||nx<1||ny<1||nz<1||rays<1)return 2;
   build(0,faces.size());
+  if(argc==22){
+    std::string mode=argv[21];
+    if(mode=="radiance")capture(nx,ny,center,sun,power,sky);
+    else if(mode=="contact")pavement(nx,ny,extent,rays);
+    else return 3;
+    return std::cout.good()?0:1;
+  }
   std::vector<Sample> samples(nx*ny*nz);
   for(int z=0;z<nz;z++)for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){
     V p=center+extent*V{(x+.5f)/nx-.5f,(y+.5f)/ny-.5f,(z+.5f)/nz-.5f};

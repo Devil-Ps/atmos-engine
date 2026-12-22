@@ -69,6 +69,7 @@ test("standalone environment presets, finite time steps and midnight wrap", () =
 
 test("daylight GI preserves energy, directional moments and distinct light bases", async (t) => {
   const server = await createServer({
+    optimizeDeps: { noDiscovery: true, include: [] },
     configFile: false,
     server: { middlewareMode: true, hmr: false, watch: null },
   });

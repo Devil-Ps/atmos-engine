@@ -6,13 +6,13 @@ import { execFileSync } from "node:child_process";
 import { preview } from "vite";
 import { chromium } from "playwright";
 test(
-  "generated city and starter run in isolated directories, including touch and orbit",
+  "generated city, blocks and starter run in isolated directories, including touch and orbit",
   { timeout: 300000 },
   async (t) => {
     mkdirSync("test-results", { recursive: true });
     const output = mkdtempSync(resolve("test-results/site-"));
     t.after(() => rmSync(output, { recursive: true, force: true }));
-    for (const name of ["starter", "city"])
+    for (const name of ["starter", "city", "blocks"])
       execFileSync(process.execPath, [
         "web3d-kit/tools/scaffold.mjs",
         name,
@@ -79,10 +79,19 @@ test(
     await page.tap("button");
     assert.equal(await page.textContent("button"), "返回近景");
     await capture("starter");
+    await page.goto(base + "blocks/");
+    await page.waitForSelector("body[data-ready]");
+    await page.tap("button");
+    assert.equal(await page.textContent("button"), "返回街区");
+    await capture("blocks");
     await page.goto(base + "city/?view=1&quality=auto&sky=afternoon");
     await page.waitForSelector("body[data-ready]");
     assert.equal(await page.locator("nav button").count(), 4);
     const initial = await capture("city-touch");
+    assert.equal(await page.inputValue("#film"), "coast");
+    await page.selectOption("#film", "amber");
+    assert.ok(!initial.equals(await capture("city-amber")));
+    await page.selectOption("#film", "coast");
     await page.tap("#plus");
     const zoomed = await capture("city-zoom");
     assert.ok(!initial.equals(zoomed));

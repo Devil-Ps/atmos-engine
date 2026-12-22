@@ -6,6 +6,7 @@ import { Vector3, PerspectiveCamera, SphereGeometry } from "three";
 
 test("orbital limits, focus, damping, reset and mobile pinch", async (t) => {
   const server = await createServer({
+    optimizeDeps: { noDiscovery: true, include: [] },
     configFile: false,
     server: { middlewareMode: true, hmr: false, watch: null },
   });
@@ -78,6 +79,7 @@ test("orbital limits, focus, damping, reset and mobile pinch", async (t) => {
 
 test("LOD is reversible, keeps source indices, and only uploads on a transition", async (t) => {
   const server = await createServer({
+    optimizeDeps: { noDiscovery: true, include: [] },
     configFile: false,
     server: { middlewareMode: true, hmr: false, watch: null },
   });

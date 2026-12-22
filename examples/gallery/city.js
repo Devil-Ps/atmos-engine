@@ -1,10 +1,13 @@
-import { mountSpace } from "./atmos.js";
+import { mountSpace, filmLooks } from "./atmos.js";
 import { createDistrict, cityViews, cityLight } from "./district.js";
 const el = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const nav = document.querySelector("nav");
 try {
   const scene = createDistrict({ gi: true });
+  const film = params.get("film");
+  if (Object.hasOwn(filmLooks, film)) scene.look.film = film;
+  el("film").value = scene.look.film;
   const sky = params.get("sky");
   if (Object.hasOwn(cityLight, sky)) {
     Object.assign(scene.environment, cityLight[sky]);
@@ -37,6 +40,7 @@ try {
     ) - 1,
   );
   el("sun").onchange = (e) => app.environment.set(cityLight[e.target.value]);
+  el("film").onchange = (e) => app.setLook({ film: e.target.value });
   el("quality").onchange = (e) => app.setQuality(e.target.value);
   el("plus").onclick = () => app.orbit.zoom(0.79);
   el("minus").onclick = () => app.orbit.zoom(1 / 0.79);

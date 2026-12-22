@@ -17,6 +17,13 @@ export type PBRProfile = {
   surfaces: Record<SurfaceName, SurfaceParameters>;
 };
 export interface PBRConfig {
+  radiance?: {
+    url: string;
+    position: [number, number, number];
+    halfSize: [number, number, number];
+    strength?: number;
+  };
+  groundOcclusion?: { url: string; span: number; strength?: number };
   map?: string;
   studio?: number;
   profile?: PBRProfile;

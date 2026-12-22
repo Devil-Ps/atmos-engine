@@ -38,7 +38,7 @@ export {
 } from "./art";
 export { mountArtEditor } from "./editor";
 import type { Look } from "./hdr";
-export { type Look } from "./hdr";
+export { filmLooks, type Look } from "./hdr";
 // Public entry for the standalone browser bundle and for TypeScript consumers.
 export { OrbitRig, type OrbitOptions } from "./orbit";
 export { type DetailLevel, type DetailOptions } from "./lod";

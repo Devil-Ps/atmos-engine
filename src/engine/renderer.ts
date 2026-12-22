@@ -4,6 +4,7 @@ import {
   pbrIds,
   type PBRConfig,
 } from "./pbr";
+import { loadLocalLighting } from "./local-lighting";
 import { paneGLSL } from "./pbr-shader";
 import { createExposureMeter } from "./exposure";
 import { createEnvironment, type EnvironmentProfile } from "./environment";
@@ -113,10 +114,11 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     initialSky && initialSky.solar[0] > 0
       ? { ...space.lighting, sun: initialSky.sun }
       : space.lighting;
-  const [lighting, materials, surfaceMap] = await Promise.all([
+  const [lighting, materials, surfaceMap, local] = await Promise.all([
     createLighting(renderer, room, initialLight, small ? 1536 : 3072),
     createMaterials(space.materials, onlyPBR && !!space.pbr?.map),
     space.pbr?.map ? packedTexture(space.pbr.map) : null,
+    loadLocalLighting(space.pbr),
   ]);
   const primary =
     space.detail === false
@@ -194,6 +196,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     ...lighting.uniforms,
     ...materials.uniforms,
     ...pbr?.uniforms,
+    ...local.uniforms,
     surfaceMap: { value: surfaceMap ?? materials.uniforms.reliefMap.value },
     planarActive: { value: 0 },
     planarLevel: { value: plane?.level ?? -100 },
@@ -282,7 +285,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
   room.material = new T.ShaderMaterial({
     uniforms: u,
     vertexShader: vertex,
-    defines: pbr ? { OPAQUE_PBR: 1 } : {},
+    defines: pbr ? { OPAQUE_PBR: 1, ...local.defines } : {},
     fragmentShader: surfaceShader(!!pbr, onlyPBR),
     side: T.FrontSide,
   });
@@ -296,6 +299,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
         new T.ShaderMaterial({
           uniforms: u,
           vertexShader: vertex,
+          defines: local.defines,
           fragmentShader: common + paneGLSL,
           transparent: true,
           depthWrite: false,
@@ -418,6 +422,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(cap / w / h)) * scale;
     renderer.setSize(Math.round(w * ratio), Math.round(h * ratio), false);
     renderer.getDrawingBufferSize(u.resolution.value);
+    grade.uniforms.filmViewport.value.set(1 / canvas.width, 1 / canvas.height);
     frozen.setSize(canvas.width, canvas.height);
     const factor =
       quality === "high"
@@ -525,7 +530,8 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
     const budget =
       (space.detail ? space.detail.errorPixels : undefined) ??
       (quality === "high" ? 0.45 : quality === "eco" ? 1 : 0.72);
-    if (redraw) primary?.update(camera, canvas.height, budget, useDetail);
+    // Match the projected error to the active viewport during touch previews.
+    if (redraw) primary?.update(camera, frozen.viewport.w, budget, useDetail);
     if (mirrorVisible && u.reflections.value && redraw) {
       mirrorCam.copy(camera);
       mirrorCam.position.y = (plane ?? basin).level * 2 - camera.position.y;
@@ -534,7 +540,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       mirrorCam.lookAt(dir.add(mirrorCam.position));
       u.clipWater.value = plane ? plane.level + 0.002 : pool.position.y;
       if (secondary) {
-        secondary.update(mirrorCam, mirror.height, budget, useDetail);
+        secondary.update(mirrorCam, mirror.viewport.w, budget, useDetail);
         room.geometry = secondary.geometry;
       }
       renderer.setRenderTarget(mirror);
@@ -664,6 +670,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, space: Space) {
       unwatchPBR?.();
       glass?.material.dispose();
       pane?.dispose();
+      local.dispose();
       surfaceMap?.dispose();
       observer.disconnect();
       primary?.dispose();

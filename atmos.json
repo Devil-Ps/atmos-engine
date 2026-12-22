@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "project": "Atmos Engine",
-  "engineVersion": "0.7.1",
+  "engineVersion": "0.8.0",
   "repository": "https://github.com/Devil-Ps/atmos-engine",
   "kitURL": "https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip",
   "kitRoot": "web3d-kit/",
@@ -30,16 +30,28 @@
         "city.js",
         "city.css",
         "district.js",
+        "city-assets.js",
         "materials/surface.webp",
-        "gi/district.rgb",
-        "gi/district.dir"
+        "gi/district-contact.png",
+        "gi/district-lamps.dir",
+        "gi/district-lamps.rgb",
+        "gi/district-radiance.png",
+        "gi/district-sun0.dir",
+        "gi/district-sun0.rgb",
+        "gi/district-sun1.dir",
+        "gi/district-sun1.rgb",
+        "gi/district-sun2.dir",
+        "gi/district-sun2.rgb",
+        "gi/district.dir",
+        "gi/district.rgb"
       ],
       "edit": "district.js",
       "views": ["街区", "俯视", "酒店", "路口"],
       "query": {
         "view": [1, 2, 3, 4],
         "quality": ["auto", "eco", "high"],
-        "sky": ["noon", "afternoon", "evening"]
+        "sky": ["noon", "afternoon", "evening"],
+        "film": ["neutral", "coast", "amber"]
       },
       "module": {
         "file": "district.js",
@@ -48,7 +60,8 @@
           "districtGeometry",
           "cityViews",
           "cityLight",
-          "probeScene"
+          "probeScene",
+          "districtPlan"
         ],
         "defaults": {
           "trees": true,
@@ -103,6 +116,16 @@
         "gi/terrace-sun2.dir"
       ],
       "edit": "terrace.js"
+    },
+    "blocks": {
+      "page": "blocks.html",
+      "files": [
+        "blocks.html",
+        "blocks.json",
+        "city-assets.js",
+        "materials/surface.webp"
+      ],
+      "edit": "blocks.json"
     }
   },
   "symbols": [
@@ -115,7 +138,8 @@
     "mountArtEditor",
     "createMaterialLibrary",
     "createRenderer",
-    "OrbitRig"
+    "OrbitRig",
+    "filmLooks"
   ],
   "pbrIds": {
     "wetAsphalt": 13,
@@ -134,7 +158,7 @@
   "legacyMaps": ["materials/age.webp", "materials/relief.webp"],
   "validation": {
     "repository": "npm run build && npm test",
-    "focused": "npm run build:kit && node --test tests/catalog.test.mjs tests/city.test.mjs",
+    "focused": "npm run build:kit && node --test tests/catalog.test.mjs tests/city-lod.test.mjs tests/city.test.mjs",
     "kitServer": "python3 -m http.server 3000"
   },
   "scaffold": {
@@ -143,5 +167,62 @@
     "outputEntry": "index.html",
     "stdout": "JSON",
     "manualCopy": "sharedFiles + templates[name].files"
+  },
+  "cityAssets": {
+    "file": "city-assets.js",
+    "exports": ["buildCity", "createCityAssets", "cityMaterials"],
+    "usage": "geometry = buildCity(items, {seed:208}); scene = {geometry, ...cityMaterials(), lighting, environment}",
+    "incremental": "createCityAssets({seed:208}).add(item).add(item).finish()",
+    "input": "blocks.json",
+    "transform": {
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotation": 0
+    },
+    "rotationUnit": "degrees about Y, +Z to +X",
+    "range": "inclusive [min,max,default]",
+    "kinds": {
+      "building": {
+        "width": [12, 60, 15],
+        "depth": [12, 60, 15],
+        "floors": [1, 24, 4],
+        "style": [0, 3, 1],
+        "detail": true,
+        "color": "#d6c8b2",
+        "integers": ["floors", "style"]
+      },
+      "hotel": {
+        "note": "fixed 15 m corner hotel"
+      },
+      "road": {
+        "width": [6, 32, 11.6],
+        "length": [5, 300, 32],
+        "note": "along Z, sidewalks extend 1.98 m each side"
+      },
+      "intersection": {
+        "note": "single centre with four approaches, sidewalks, lights and ground, use once"
+      },
+      "tree": {
+        "height": [3, 15, 5],
+        "radius": [0.6, 4, 1.83]
+      },
+      "palm": {
+        "height": [2, 22, 6],
+        "radius": [0.5, 6, 2.5]
+      },
+      "vehicle": {
+        "model": ["sedan", "estate", "taxi"],
+        "color": "#156583",
+        "taxiDefault": "#ffc341"
+      },
+      "terrace": {
+        "note": "outdoor cafe"
+      },
+      "skyline": {
+        "note": "perimeter around origin"
+      }
+    },
+    "lighting": "Use blocks without Palma bakes. Rebake district after edits to its layout, lighting or albedo."
   }
 }

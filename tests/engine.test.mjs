@@ -8,6 +8,7 @@ import { PerspectiveCamera, WebGLRenderTarget } from "three";
 
 test("reflection skips offscreen water and clips across the near plane", async () => {
   const server = await createServer({
+    optimizeDeps: { noDiscovery: true, include: [] },
     configFile: false,
     server: { middlewareMode: true, hmr: false, watch: null },
   });
@@ -38,6 +39,7 @@ test("reflection skips offscreen water and clips across the near plane", async (
 
 test("TAA restores the projection, bounds work, and resets on cuts", async () => {
   const server = await createServer({
+    optimizeDeps: { noDiscovery: true, include: [] },
     configFile: false,
     server: { middlewareMode: true, hmr: false, watch: null },
   });
