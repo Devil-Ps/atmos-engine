@@ -1,4 +1,12 @@
-# Atmos Web3D Kit v0.7
+# Atmos Web3D Kit v0.7.1
+
+## AI 与城市模板
+
+先读 [AI 接入指南](https://devil-ps.github.io/atmos-engine/AI.md) 和 [资源清单](https://devil-ps.github.io/atmos-engine/atmos.json)，独立包根目录也有相同的 AI.md 和 atmos.json。执行 `node tools/scaffold.mjs city ../palma-site`，将生成目录交给静态服务器。模板名换成 `starter` 可生成最小产品页。现有目录不会被覆盖。
+
+[棕榈街区](https://devil-ps.github.io/atmos-engine/gallery/city.html) 的 `district.js` 同时供浏览器和离线脚本调用。默认 `createDistrict()` 不加载 GI，示例页显式使用 `createDistrict({gi:true})` 加载对应的 26 × 12 × 26 探针场。改动几何或材质后请查看 AI.md 的重烘说明。现场灯光与阴影更新时，静态探针仅调整颜色。建筑窗格、车辆和棕榈树以鸟瞰展示为目标，未制作室内和交通仿真。
+
+`Space.lens` 可选配置 `{fov:41, portraitFov:57, far:216}`，单位为度与米。宽高比低于 0.75 时使用竖屏角度。远近裁面比例保持 1800。近景可传 `orbit.azimuth: [2, 88]`，相机相对于焦点的水平角从 +Z 向 +X 增加，范围 −180 到 180 度。省略时可连续绕行。批量生成街区时可使用 `Batch.addPacked(geometry, levels)`，传入索引网格及 Float32 的 position、normal、uv、surface 属性，最后一项为线性 RGB 乘色及材质编号。按街区切块有利于视锥剔除。表面编号在同一三角形内保持一致。
 
 ## 快速开始
 

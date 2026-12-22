@@ -1,0 +1,52 @@
+import { mountSpace } from "./atmos.js";
+import { createDistrict, cityViews, cityLight } from "./district.js";
+const el = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const nav = document.querySelector("nav");
+try {
+  const scene = createDistrict({ gi: true });
+  const sky = params.get("sky");
+  if (Object.hasOwn(cityLight, sky)) {
+    Object.assign(scene.environment, cityLight[sky]);
+    el("sun").value = sky;
+  }
+  const quality = params.get("quality");
+  if (["auto", "eco", "high"].includes(quality)) el("quality").value = quality;
+  const app = await mountSpace(
+    document.querySelector("canvas"),
+    scene,
+    cityViews,
+    el("quality").value,
+  );
+  function show(index) {
+    const shot = app.show(index);
+    for (const [i, button] of Array.from(nav.children).entries())
+      button.setAttribute("aria-pressed", String(shot.index === i));
+    document.body.dataset.view = String(shot.index + 1);
+  }
+  cityViews.forEach(({ name }, i) => {
+    const button = document.createElement("button");
+    button.textContent = name;
+    button.onclick = () => show(i);
+    nav.append(button);
+  });
+  show(
+    Math.min(
+      cityViews.length,
+      Math.max(1, parseInt(params.get("view"), 10) || 1),
+    ) - 1,
+  );
+  el("sun").onchange = (e) => app.environment.set(cityLight[e.target.value]);
+  el("quality").onchange = (e) => app.setQuality(e.target.value);
+  el("plus").onclick = () => app.orbit.zoom(0.79);
+  el("minus").onclick = () => app.orbit.zoom(1 / 0.79);
+  el("reset").onclick = () => app.orbit.reset();
+  el("state").hidden = true;
+  document.body.dataset.ready = "true";
+  window.addEventListener("pagehide", (e) => {
+    if (!e.persisted) app.dispose();
+  });
+} catch (error) {
+  el("state").textContent = "无法加载街区，请检查 WebGL 2 支持与资源路径。";
+  console.error(error);
+}

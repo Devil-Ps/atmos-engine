@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Atmos · 最小示例</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 0;
+        background: #192021;
+        color: #fff;
+        font: 14px system-ui;
+      }
+      canvas {
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        display: block;
+        touch-action: none;
+      }
+      button,
+      output {
+        position: fixed;
+        bottom: 5%;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #131e1dd9;
+        color: inherit;
+        border: 1px solid #fff5;
+        padding: 12px 22px;
+        border-radius: 24px;
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas aria-label="拖动旋转，滚轮或双指缩放"></canvas>
+    <output>加载中…</output><button hidden>切换视角</button>
+    <script type="module">
+      import {
+        Batch,
+        SphereGeometry,
+        environments,
+        mountSpace,
+        pbrIds,
+      } from "./atmos.js";
+      const canvas = document.querySelector("canvas"),
+        toggle = document.querySelector("button"),
+        status = document.querySelector("output");
+      try {
+        const b = new Batch();
+        b.box([0, -0.1, 0], [14, 0.2, 14], "#ffffff", pbrIds.wetAsphalt);
+        b.box([0, 0.22, 0], [2.7, 0.44, 2.7], "#ffffff", pbrIds.concrete);
+        b.add(
+          new SphereGeometry(1, 64, 32),
+          [0, 1.44, 0],
+          "#ffffff",
+          pbrIds.carPaint,
+        );
+        const scene = {
+          geometry: b.finish(),
+          materials: {
+            age: "materials/age.webp",
+            relief: "materials/relief.webp",
+          },
+          pbr: { map: "materials/surface.webp", studio: 0.65 },
+          lighting: { sun: [-1, 0.65, 0.36], room: [14, 6, 14], sunPower: 3 },
+          environment: environments.afternoon,
+        };
+        const orbit = { distance: [2, 10], elevation: [10, 84] };
+        const app = await mountSpace(canvas, scene, [
+          { name: "产品", eye: [2, 2, 3.1], target: [0, 1.23, 0], orbit },
+          { name: "鸟瞰", eye: [1, 5, 1.8], target: [0, 0.9, 0], orbit },
+        ]);
+        let index = 0;
+        toggle.onclick = () => {
+          index = app.show(index + 1).index;
+          toggle.textContent = index ? "返回近景" : "切换鸟瞰";
+        };
+        status.hidden = true;
+        toggle.hidden = false;
+        document.body.dataset.ready = "true";
+        window.addEventListener("pagehide", (e) => {
+          if (!e.persisted) app.dispose();
+        });
+      } catch (e) {
+        status.textContent = "需要 WebGL 2 和可访问的静态资源";
+        console.error(e);
+      }
+    </script>
+  </body>
+</html>

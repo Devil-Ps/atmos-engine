@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "project": "Atmos Engine",
+  "engineVersion": "0.7.1",
+  "repository": "https://github.com/Devil-Ps/atmos-engine",
+  "kitURL": "https://devil-ps.github.io/atmos-engine/atmos-web3d-kit.zip",
+  "kitRoot": "web3d-kit/",
+  "liveBase": "https://devil-ps.github.io/atmos-engine/gallery/",
+  "sourceRoot": "examples/gallery/",
+  "build": "npm run build:kit",
+  "runtime": ["WebGL2", "ES modules", "HTTP or HTTPS"],
+  "coordinates": {
+    "unit": "metre",
+    "up": "+Y",
+    "ground": "XZ",
+    "color": "sRGB #rrggbb"
+  },
+  "entry": "atmos.js",
+  "sharedFiles": ["atmos.js", "three-LICENSE.txt"],
+  "templates": {
+    "starter": {
+      "page": "start.html",
+      "files": ["start.html", "materials/surface.webp"],
+      "edit": "start.html"
+    },
+    "city": {
+      "page": "city.html",
+      "files": [
+        "city.html",
+        "city.js",
+        "city.css",
+        "district.js",
+        "materials/surface.webp",
+        "gi/district.rgb",
+        "gi/district.dir"
+      ],
+      "edit": "district.js",
+      "views": ["街区", "俯视", "酒店", "路口"],
+      "query": {
+        "view": [1, 2, 3, 4],
+        "quality": ["auto", "eco", "high"],
+        "sky": ["noon", "afternoon", "evening"]
+      },
+      "module": {
+        "file": "district.js",
+        "exports": [
+          "createDistrict",
+          "districtGeometry",
+          "cityViews",
+          "cityLight",
+          "probeScene"
+        ],
+        "defaults": {
+          "trees": true,
+          "cars": true,
+          "seed": 208,
+          "gi": false
+        },
+        "sampleOverrides": {
+          "gi": true
+        },
+        "rebake": "node tools/example-district.mjs"
+      }
+    },
+    "materials": {
+      "page": "materials.html",
+      "files": [
+        "materials.html",
+        "materials.css",
+        "materials.js",
+        "specimens.js",
+        "materials/surface.webp"
+      ],
+      "edit": "specimens.js"
+    },
+    "gallery": {
+      "page": "index.html",
+      "files": [
+        "index.html",
+        "gallery.js",
+        "materials/age.webp",
+        "materials/relief.webp"
+      ],
+      "edit": "gallery.js"
+    },
+    "sky": {
+      "page": "sky.html",
+      "files": [
+        "sky.html",
+        "sky.js",
+        "terrace.js",
+        "materials/age.webp",
+        "materials/relief.webp",
+        "gi/terrace.rgb",
+        "gi/terrace.dir",
+        "gi/terrace-lamps.rgb",
+        "gi/terrace-lamps.dir",
+        "gi/terrace-sun0.rgb",
+        "gi/terrace-sun0.dir",
+        "gi/terrace-sun1.rgb",
+        "gi/terrace-sun1.dir",
+        "gi/terrace-sun2.rgb",
+        "gi/terrace-sun2.dir"
+      ],
+      "edit": "terrace.js"
+    }
+  },
+  "symbols": [
+    "mountSpace",
+    "Batch",
+    "environments",
+    "pbrIds",
+    "mountMaterialEditor",
+    "mountEnvironmentEditor",
+    "mountArtEditor",
+    "createMaterialLibrary",
+    "createRenderer",
+    "OrbitRig"
+  ],
+  "pbrIds": {
+    "wetAsphalt": 13,
+    "puddle": 14,
+    "carPaint": 15,
+    "glass": 16,
+    "metal": 17,
+    "concrete": 18,
+    "foliage": 19
+  },
+  "profiles": {
+    "pbr": "pbr/library.json",
+    "light": "environments/afternoon.json",
+    "look": "looks/daylight.json"
+  },
+  "legacyMaps": ["materials/age.webp", "materials/relief.webp"],
+  "validation": {
+    "repository": "npm run build && npm test",
+    "focused": "npm run build:kit && node --test tests/catalog.test.mjs tests/city.test.mjs",
+    "kitServer": "python3 -m http.server 3000"
+  },
+  "scaffold": {
+    "command": ["node", "tools/scaffold.mjs", "<template>", "<new-directory>"],
+    "existingDirectory": "refuse",
+    "outputEntry": "index.html",
+    "stdout": "JSON",
+    "manualCopy": "sharedFiles + templates[name].files"
+  }
+}
