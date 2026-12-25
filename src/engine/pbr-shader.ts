@@ -204,6 +204,11 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
  vec3 direct=solarTint()*sunlight;
  vec3 diffuse=albedo*(1.-metal);
  vec3 directBRDF=diffuse*(1.-F)+F*specularDV(nh,nl,nv,rough);
+ float moonNl=sat(dot(n,moonDirection));
+ vec3 moonH=normalize(v+moonDirection);
+ float moonNh=sat(dot(n,moonH)),moonVh=sat(dot(v,moonH));
+ vec3 moonF=schlick(f0,moonVh);
+ vec3 moonBRDF=diffuse*(1.-moonF)+moonF*specularDV(moonNh,moonNl,nv,rough);
  vec3 reflected=reflect(-v,n);
  vec3 env=specularEnvironment(reflected,rough);
  if(road&&planarActive>.5&&abs(P.y-planarLevel)<.035&&geometric.y>.98){
@@ -249,6 +254,8 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
  #endif
  vec3 indirect=(diffuse*giLight*ambient*ao+env*schlick(f0,nv)*(1.-rough*.71))*contact;
  vec3 lit=indirect+direct*nl*directBRDF;
+ if(moonNl>0.&&moonRGB.r>0.)
+   lit+=moonPower*lunarTint()*moonNl*moonBRDF;
  if(coat>.001){
    float Fc=coat*(.04+.96*pow5(1.-nv));
    bool separateCoat=detailed;
