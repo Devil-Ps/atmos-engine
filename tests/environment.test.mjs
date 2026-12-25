@@ -20,6 +20,11 @@ test("solar coordinates, polar night and spectral extinction", () => {
   assert.deepEqual(winter.solar, [0, 0, 0]);
   const sunset = sampleSky(environments.sunset);
   assert.ok(sunset.solar[0] > sunset.solar[2] * 3);
+  const noonMoon = sampleSky({ hour: 12, day: 81 });
+  const nightMoon = sampleSky({ ...environments.night, day: 81 });
+  assert.ok(nightMoon.lunar[2] > noonMoon.lunar[2]);
+  assert.ok(Math.abs(Math.hypot(...nightMoon.moon) - 1) < 1e-8);
+  assert.ok([...nightMoon.lunar].every((v) => Number.isFinite(v) && v >= 0));
   assert.ok(sampleSky({ hour: 12, cloud: 1 }).solar[0] < noon.solar[0] * 0.1);
   for (const hour of [0, 5.9, 6, 12, 18, 23, 24]) {
     const sky = sampleSky({ hour });

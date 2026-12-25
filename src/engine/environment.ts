@@ -109,6 +109,19 @@ export function sampleSky(options: Partial<EnvironmentProfile> = {}) {
     sun,
     elevation,
     solar: direct.map((v) => v * power) as Point,
+    // A simple lunar model keeps night scenes from collapsing to black. The
+    // moon is opposite the sun, with phase and cloud cover controlling its
+    // contribution. It is deliberately low energy so it behaves as fill light.
+    moon: [-sun[0], -sun[1], -sun[2]] as Point,
+    lunar: (() => {
+      const moonElevation = Math.asin(Math.max(-1, Math.min(1, -y))) / rad;
+      const moonrise = smooth((moonElevation + 6) / 12);
+      const night = 1 - smooth((elevation + 6) / 12);
+      const phase =
+        0.5 + 0.5 * Math.cos(((p.day - 4) * 2 * Math.PI) / 29.53);
+      const strength = moonrise * night * (0.16 + 0.84 * phase) * (1 - 0.62 * p.cloud);
+      return [0.018, 0.026, 0.055].map((v) => v * strength) as Point;
+    })(),
     sky,
     lamps,
     dusk,

@@ -4,9 +4,18 @@ import { hdrGLSL } from "./hdr";
 // Analytic single-scattering approximation. Integrate optical depth along
 // the view ray, with a smooth finite path length at the horizon.
 export const skyGLSL = `
-uniform vec3 sunRGB, skyRGB, skyDirection;
+uniform vec3 sunRGB, skyRGB, skyDirection, moonDirection, moonRGB;
 uniform vec4 weatherSky; // aerosol, cloud, daylight, twilight
 uniform float lampScale, useSky;
+float starField(vec3 ray){
+ if(ray.y<=.015)return 0.;
+ vec2 grid=vec2(atan(ray.z,ray.x)*57.29578*1.8,
+                asin(clamp(ray.y,-1.,1.))*57.29578*1.1);
+ vec2 cell=floor(grid);
+ float h=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453);
+ float h2=fract(sin(dot(cell,vec2(269.5,183.3)))*18357.3121);
+ return smoothstep(.994,.9998,h)*(.58+.42*h2);
+}
 vec3 skyRadiance(vec3 ray){
  float mu=clamp(dot(ray,skyDirection),-1.,1.);
  float h=max(ray.y,0.);
@@ -34,6 +43,13 @@ vec3 skyRadiance(vec3 ray){
  float radius=length(ray-skyDirection);
  float aa=max(.0004,fwidth(radius)*.55);
  c+=sunRGB*(22.*(1.-smoothstep(.00465-aa,.00465+aa,radius))+.48*exp(-radius*10.));
+ float night=1.-smoothstep(-.16,.04,skyDirection.y);
+ float stars=starField(ray)*(1.-.74*clouds)*night;
+ c+=vec3(.72,.84,1.12)*stars;
+ float moonDistance=length(ray-moonDirection);
+ float moonDisk=1.-smoothstep(.0015,.006,moonDistance);
+ float moonHalo=pow(max(0.,dot(ray,moonDirection)),64.)*.055;
+ c+=moonRGB*(8.*moonDisk+moonHalo)*night;
  return mix(skyRGB*vec3(.09,.15,.2),c,smoothstep(-.23,0.,ray.y));
 }
 `;
