@@ -43,7 +43,9 @@ export async function createLighting(
   const shadow = sunDepth(renderer, room, light, size, bounds);
   const uniforms = {
     skyDirection: { value: light.clone() },
+    moonDirection: { value: new T.Vector3(0, 1, 0) },
     sunRGB: { value: new T.Vector3(1, 1, 1) },
+    moonRGB: { value: new T.Vector3() },
     skyRGB: { value: new T.Vector3(1, 1, 1) },
     weatherSky: { value: new T.Vector4(2, 0, 1, 0) },
     lampScale: { value: 1 },
@@ -75,16 +77,19 @@ export async function createLighting(
     air: { value: config.shafts ?? 0.45 },
     ev: { value: config.exposure ?? 1.02 },
     sunPower: { value: config.sunPower ?? 5.85 },
+    moonPower: { value: 1 },
     bloom: { value: config.bloom ?? 0.085 },
     softness: { value: (config.shadowRadius ?? 0.54) / size },
   };
   return {
     uniforms,
     applySky(sample: SkySample) {
-      const { sun, sky, solar, daylight, lamps, dusk, cloud, turbidity } =
+      const { sun, moon, lunar, sky, solar, daylight, lamps, dusk, cloud, turbidity } =
         sample;
       uniforms.skyDirection.value.set(...sun);
+      uniforms.moonDirection.value.set(...moon);
       uniforms.sunRGB.value.set(...solar);
+      uniforms.moonRGB.value.set(...lunar);
       uniforms.skyRGB.value.set(...sky);
       uniforms.weatherSky.value.set(turbidity, cloud, daylight, dusk);
       uniforms.lampScale.value = lamps;
@@ -125,9 +130,10 @@ uniform vec3 skyTint;
 uniform float warmth;
 uniform float ambient;
 vec3 solarTint(){return sunRGB*vec3(1.+.32*warmth,1.-.1*abs(warmth),1.-.47*warmth);}
+vec3 lunarTint(){return moonRGB*vec3(.86,.96,1.18);}
 uniform mat4 sunMatrix;
 uniform vec3 light,extent;
-uniform float clipWater,time,air,gi,softness,sunPower,glazing;
+uniform float clipWater,time,air,gi,softness,sunPower,moonPower,glazing;
 
 uniform highp sampler3D openSky;
 uniform float occlusion;
@@ -232,6 +238,9 @@ vec3 shade(Finish m,int k,vec3 geometric,vec3 v){
  indirect+=vec3(.017,.124,.121)*poolSpill*gi*skyRGB;
  vec3 radiance=indirect*ambient*albedo*ao;
  if(sun*nl>0.)radiance+=sun*nl*sunPower*solarTint()*transmission(P)*(albedo+ggx(n,v,light,rough));
+ float moonNl=sat(dot(n,moonDirection));
+ if(moonNl>0.&&moonRGB.r>0.)
+   radiance+=moonNl*moonPower*lunarTint()*(albedo+ggx(n,v,moonDirection,rough));
  if(clipWater < -10. && (k==2||k==3||k==4||k==10)){
   vec3 r=reflect(-v,n);
   float fres=pow(1.-sat(dot(n,v)),4.);
