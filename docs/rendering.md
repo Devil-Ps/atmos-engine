@@ -73,3 +73,10 @@ Palma 的 26 × 12 × 26 个探针覆盖以 (0, 13.5, 0) 为中心的 58 × 27 �
 - `Space.screenLight` 开启深度重建。复用降采样的光柱与泛光通道，从逆视投影矩阵恢复世界坐标，以屏幕导数估计朝向。沿螺旋采 4 个手机邻点或 8 个桌面邻点，剔除天空、越界点和超过米制半径的表面。余弦和距离权重产生遮蔽与局部颜色反弹。RGB 保存附加亮度，A 保存原图乘数，在 HDR 读取后、色调映射前合成。没有增加全尺寸法线缓冲。遮挡后方及屏幕外的信息仍依靠天空和预烘焙 GI。低分辨率深度边缘可能出现光晕，可降低 occlusion 和 radius。
 - `Space.weather` 创建独立的天气控制器。过渡会改变天空云量与浑浊度，路面湿度和积水覆盖率由单独的 uniform 控制，不修改 PBR 库。天气稳定后可以单独更新车流和雨丝。原生 createRenderer 用户在动画循环中手动调用 `engine.weather?.advance(dt)`，mountSpace 已代为处理。雨丝位于随相机重定位的 20 米立方体，按世界坐标下落，与场景深度比较。仅适用于室外，未模拟风场碰撞、檐下避雨或排水过程。
 - 城市使用道路标高处的镜像相机，湿润的粗糙区取三点近似模糊，积水保留更锐利的倒影。车流、雨丝和屏幕光照在镜像绘制结束后合成，无法出现在倒影中。关闭反射、晴天干路、eco 和手机交互预览时省略镜像绘制。手动组合场景时，一个 Space 最多配置一个水平镜面，不能和 pool 并用。
+
+
+## Realistic night pass
+
+The night preset now includes a low-energy lunar model. `sampleSky()` derives a moon direction opposite the sun, applies a simple lunar phase and cloud attenuation, and returns `moon` plus `lunar` radiance. The renderer uses that radiance as a separate blue-white fill and specular term, so walls and wet surfaces retain readable form after sunset without reusing the daytime shadow map.
+
+The analytic sky also adds a sparse deterministic star field and a soft moon disk above the horizon. Stars fade with the sun elevation and cloud cover. The effect uses shader math only, so it adds no texture request or asset dependency. The `eco` quality path keeps the same shader and avoids extra passes.
