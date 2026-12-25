@@ -205,7 +205,7 @@ vec3 pbrShade(int k,vec3 geometric,vec3 v,vec2 uv){
  vec3 diffuse=albedo*(1.-metal);
  vec3 directBRDF=diffuse*(1.-F)+F*specularDV(nh,nl,nv,rough);
  float moonNl=sat(dot(n,moonDirection));
- vec3 moonH=normalize(v+moonDirection);
+ vec3 moonH=normalize(v+moonDirection+vec3(.0001));
  float moonNh=sat(dot(n,moonH)),moonVh=sat(dot(v,moonH));
  vec3 moonF=schlick(f0,moonVh);
  vec3 moonBRDF=diffuse*(1.-moonF)+moonF*specularDV(moonNh,moonNl,nv,rough);
